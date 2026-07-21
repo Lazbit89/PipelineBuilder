@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: PipelineBuilder
+
+  security:
+    oauth2:
+      client:
+        registration:
+          github:
+            client-id: Ov23liJW8tLOh9x7mkrD
+            client-secret: 412b456812ba160fb63e771dcc80960fda3e5fd3
+            scope:
+              - read:user
+              - user:email
+
+  datasource:
+    url: jdbc:h2:mem:pipeline_db;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: lazberry
+    password: lazberry89
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
