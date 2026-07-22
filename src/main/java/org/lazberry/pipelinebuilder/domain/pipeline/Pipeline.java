@@ -72,4 +72,8 @@ public class Pipeline {
 		this.user = user;
 		this.createdAt = LocalDateTime.now();
 	}
+
+	public void updateName(String name) {
+		this.name = name;
+	}
 }

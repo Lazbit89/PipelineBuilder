@@ -90,15 +90,20 @@ async function executeCreatePipeline() {
 
     appendLog('PIPELINE', `✓ Pipeline created — ID: ${newId}. Loading dashboard…`, 0, false);
 
+    if (typeof loadRecentPipelines === 'function') {
+      loadRecentPipelines();
+    }
+
     // Switch to Dashboard after short delay
     setTimeout(() => switchTab('dashboard'), 800);
 
   } else {
-    const msg = result ? `HTTP ${result.status}` : 'No response from server';
-    if (statusBadge) { statusBadge.textContent = msg; statusBadge.className = 'status-pill error'; }
+    const errorMsg = result?.data?.message || (result ? `HTTP ${result.status}` : 'No response from server');
+    if (statusBadge) { statusBadge.textContent = 'ERROR'; statusBadge.className = 'status-pill error'; }
     if (responseBox) responseBox.textContent = result?.data ? JSON.stringify(result.data, null, 2) : 'No response';
 
-    appendLog('PIPELINE', `✗ Pipeline creation failed — ${msg}`, 0, true);
+    alert(`Pipeline creation failed: ${errorMsg}`);
+    appendLog('PIPELINE', `✗ Pipeline creation failed — ${errorMsg}`, 0, true);
   }
 
   if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-hammer"></i> Create Pipeline & Open Dashboard'; }
@@ -131,4 +136,71 @@ function executeGetUserInfo() {
 function executeDownloadArtifact() {
   const host = document.getElementById('wsHostInput')?.value.trim() || '';
   window.open(`${host}/api/v1/pipelines/${currentPipelineId}/artifacts/download`, '_blank');
+}
+
+async function fetchGithubDefaultBranch(repoUrl) {
+  if (!repoUrl) return 'main';
+  const enc = encodeURIComponent(repoUrl);
+  const result = await sendRequest(`/api/v1/pipelines/github/default-branch?repoUrl=${enc}`, 'GET');
+  if (result && result.ok && result.data?.data) {
+    return result.data.data;
+  }
+  return 'main';
+}
+
+function executeLogout() {
+  localStorage.removeItem('pipelinebuilder_github_user');
+  sessionStorage.removeItem('session_authenticated');
+  const host = document.getElementById('wsHostInput')?.value.trim() || '';
+  window.location.href = `${host}/logout`;
+}
+
+async function triggerRunPipeline(pipelineId = null) {
+  const targetId = pipelineId || currentPipelineId;
+  const btn = document.getElementById('btnRunPipeline');
+  
+  if (isPipelineRunningGlobal) {
+    appendLog('SYSTEM', `Cancelling pipeline ID: ${targetId}...`, 0, false);
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Cancelling…';
+    }
+    const result = await sendRequest(`/api/v1/pipelines/${targetId}/stop`, 'POST');
+    if (btn) btn.disabled = false;
+    if (result && result.ok) {
+      appendLog('SYSTEM', `✓ Pipeline cancellation request sent.`, 0, false);
+    }
+  } else {
+    appendLog('SYSTEM', `Manually triggering execution for pipeline ID: ${targetId}`, 0, false);
+    if (typeof resetCodeViewer === 'function') {
+      resetCodeViewer();
+    }
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Running…';
+    }
+    const result = await sendRequest(`/api/v1/pipelines/${targetId}/run`, 'POST');
+    if (btn) btn.disabled = false;
+    if (result && result.ok) {
+      appendLog('SYSTEM', `✓ Pipeline execution started.`, 0, false);
+    }
+  }
+}
+
+async function apiRenamePipeline(pipelineId, newName) {
+  const result = await sendRequest(`/api/v1/pipelines/${pipelineId}?name=${encodeURIComponent(newName)}`, 'PUT');
+  return result && result.ok;
+}
+
+async function apiDeletePipeline(pipelineId) {
+  const result = await sendRequest(`/api/v1/pipelines/${pipelineId}`, 'DELETE');
+  return result && result.ok;
+}
+
+async function fetchPipelines() {
+  const result = await sendRequest('/api/v1/pipelines', 'GET');
+  if (result && result.ok && Array.isArray(result.data?.data)) {
+    return result.data.data;
+  }
+  return [];
 }

@@ -20,20 +20,47 @@ public class GradleBuildStrategy implements BuildStrategy {
 		return isWindows ? "gradlew.bat clean --no-build-cache" : "./gradlew clean --no-build-cache";
 	}
 
+	/**
+	 * Uses the universal 'build' Gradle task which works for both Android (assembleDebug/Release)
+	 * and standard JVM/Kotlin projects (jar, compileKotlin, etc.).
+	 */
 	@Override
 	public String getBuildCommand() {
 		boolean isWindows = System.getProperty("os.name").toLowerCase().contains("win");
-		return isWindows ? "gradlew.bat assembleRelease" : "./gradlew assembleRelease";
+		return isWindows ? "gradlew.bat build" : "./gradlew build";
 	}
 
 	@Override
 	public @Nullable File findArtifact(File workingDir) {
+		// Android APK
 		File apkDir = new File(workingDir, "app/build/outputs/apk/release");
-		File[] files = apkDir.listFiles();
-		if (apkDir.exists() && files != null) {
-			for (File file : files) {
-				if (file.getName().endsWith(".apk")) return file;
-			}
+		File artifact = findByExtension(apkDir, ".apk");
+		if (artifact != null) return artifact;
+
+		// Android APK debug
+		File apkDebugDir = new File(workingDir, "app/build/outputs/apk/debug");
+		artifact = findByExtension(apkDebugDir, ".apk");
+		if (artifact != null) return artifact;
+
+		// JVM jar / shadow jar
+		File libsDir = new File(workingDir, "build/libs");
+		artifact = findByExtension(libsDir, ".jar");
+		if (artifact != null) return artifact;
+
+		// AAR (Android Library)
+		File aarDir = new File(workingDir, "build/outputs/aar");
+		artifact = findByExtension(aarDir, ".aar");
+		if (artifact != null) return artifact;
+
+		return null;
+	}
+
+	private @Nullable File findByExtension(File dir, String ext) {
+		if (!dir.exists()) return null;
+		File[] files = dir.listFiles();
+		if (files == null) return null;
+		for (File f : files) {
+			if (f.getName().endsWith(ext)) return f;
 		}
 		return null;
 	}

@@ -10,16 +10,626 @@ const PIPELINE_STEPS = [
 
 let currentStepIndex = 0;
 let logLineCount = 0;
+let currentTier = 'Freemium'; // 'Freemium' or 'Pro'
+let isPipelineRunningGlobal = false;
+let scannedDevices = [];
+let selectedDeviceNode = null;
+let repoBranchDebounceTimer = null;
+
+// User Profile Data (Synced from GitHub OAuth / LocalCache)
+let currentUserData = {
+  id: 1001,
+  githubId: 8940214,
+  username: 'lazberry',
+  email: 'lazberry@github.com',
+  avatarUrl: 'https://github.com/identicons/lazberry.png',
+  role: 'DEVELOPER',
+  tier: 'Freemium',
+  buildCredits: 300
+};
+
+// Mock list of nearby devices with distances
+const MOCK_DEVICES_POOL = [
+  { id: 'DEV-ANDROID-992', name: 'Galaxy S24 Ultra', type: 'mobile', icon: 'fa-mobile-screen-button', ip: '192.168.1.105', conn: 'Bluetooth P2P', distance: 1.8, rssi: -42, latency: 12, status: 'Active', active: true },
+  { id: 'DEV-MAC-BOOK', name: 'MacBook Pro M3', type: 'laptop', icon: 'fa-laptop', ip: '192.168.1.112', conn: 'WiFi Network', distance: 4.5, rssi: -58, latency: 4, status: 'Active', active: true },
+  { id: 'DEV-EDGE-SRV', name: 'Edge Build Server A', type: 'server', icon: 'fa-server', ip: '192.168.1.20', conn: 'WiFi Network', distance: 12.0, rssi: -72, latency: 2, status: 'Active', active: true },
+  { id: 'DEV-PI-MONITOR', name: 'Raspberry Pi Node', type: 'desktop', icon: 'fa-microchip', ip: '192.168.1.99', conn: 'Bluetooth P2P', distance: 7.2, rssi: -65, latency: 25, status: 'Active', active: true },
+  { id: 'DEV-OFFLINE-PC', name: 'Backup Worker Desktop', type: 'desktop', icon: 'fa-computer', ip: '192.168.1.80', conn: 'Network Protocol', distance: 18.5, rssi: -85, latency: 0, status: 'Disconnected', active: false }
+];
+
+/* ─── GitHub Mandatory Auth Overlay ─── */
+async function initGithubAuthOverlay() {
+  const overlay = document.getElementById('githubAuthOverlay');
+  if (!overlay) return;
+
+  // 1. If session is already authenticated (e.g. page refresh), hide overlay immediately
+  if (sessionStorage.getItem('session_authenticated') === 'true') {
+    overlay.style.display = 'none';
+    // Silently refresh user data in the background
+    try {
+      const host = document.getElementById('wsHostInput')?.value.trim() || '';
+      const res = await fetch(`${host}/api/v1/users/me`);
+      if (res.ok) {
+        const body = await res.json();
+        if (body.success && body.data) {
+          currentUserData = { ...currentUserData, ...body.data };
+          localStorage.setItem('pipelinebuilder_github_user', JSON.stringify(currentUserData));
+          updateSidebarProfile();
+        }
+      }
+    } catch (e) {
+      console.warn("Silent background user refresh failed", e);
+    }
+    return;
+  }
+
+  // 2. Always show the overlay on first load/new tab
+  overlay.style.display = 'flex';
+
+  // 3. Query backend to check if the user is already authenticated with a valid session cookie
+  try {
+    const host = document.getElementById('wsHostInput')?.value.trim() || '';
+    const res = await fetch(`${host}/api/v1/users/me`);
+    if (res.ok) {
+      const body = await res.json();
+      if (body.success && body.data) {
+        // Already authenticated on backend! Save profile, skip overlay
+        currentUserData = { ...currentUserData, ...body.data };
+        localStorage.setItem('pipelinebuilder_github_user', JSON.stringify(currentUserData));
+        sessionStorage.setItem('session_authenticated', 'true');
+        overlay.style.display = 'none';
+        updateSidebarProfile();
+        appendLog('AUTH', `Automatically verified active session for ${currentUserData.username}`, 0, false);
+        return;
+      }
+    }
+  } catch (e) {
+    console.warn("Initial backend session check failed", e);
+  }
+
+  // 4. Fallback: Check if device has cached user profile for rendering the card
+  const cached = localStorage.getItem('pipelinebuilder_github_user');
+  if (cached) {
+    try {
+      const user = JSON.parse(cached);
+      currentUserData = { ...currentUserData, ...user };
+
+      const cachedContainer = document.getElementById('cachedUserContainer');
+      const cachedUsername = document.getElementById('cachedUsername');
+      const cachedGithubId = document.getElementById('cachedGithubId');
+      const cachedBtnLabel = document.getElementById('cachedUserBtnLabel');
+      const cachedAvatar = document.getElementById('cachedAvatar');
+
+      if (cachedContainer) cachedContainer.style.display = 'flex';
+      if (cachedUsername) cachedUsername.innerText = user.username || 'GitHub Developer';
+      if (cachedGithubId) cachedGithubId.innerText = `GitHub ID: #${user.githubId || 'Unknown'}`;
+      if (cachedBtnLabel) cachedBtnLabel.innerText = user.username || 'User';
+
+      if (cachedAvatar && user.avatarUrl) {
+        cachedAvatar.innerHTML = `<img src="${user.avatarUrl}" alt="Avatar">`;
+      }
+    } catch (e) {
+      console.warn('Failed to parse cached user', e);
+    }
+  }
+
+  updateSidebarProfile();
+}
+
+async function confirmReAuth() {
+  const overlay = document.getElementById('githubAuthOverlay');
+  
+  // Verify with backend first
+  try {
+    const host = document.getElementById('wsHostInput')?.value.trim() || '';
+    const res = await fetch(`${host}/api/v1/users/me`);
+    if (res.ok) {
+      const body = await res.json();
+      if (body.success && body.data) {
+        currentUserData = { ...currentUserData, ...body.data };
+        localStorage.setItem('pipelinebuilder_github_user', JSON.stringify(currentUserData));
+        sessionStorage.setItem('session_authenticated', 'true');
+        if (overlay) overlay.style.display = 'none';
+        updateSidebarProfile();
+        appendLog('AUTH', `GitHub OAuth verified for ${currentUserData.username}`, 0, false);
+        return;
+      }
+    }
+  } catch (e) {
+    console.error("Verification during re-auth failed", e);
+  }
+
+  // If not authenticated or backend check fails, redirect to OAuth login
+  appendLog('AUTH', `Session expired. Redirecting to GitHub OAuth login...`, 0, true);
+  setTimeout(redirectToGithubOAuth, 800);
+}
+
+function redirectToGithubOAuth() {
+  const host = document.getElementById('wsHostInput')?.value.trim() || '';
+  // Ensure we direct to the correct backend host (same origin if relative, or absolute host)
+  window.location.href = `${host}/oauth2/authorization/github`;
+}
+
+/* ─── In-App GitHub Profile Modal ─── */
+function openGithubProfileModal() {
+  const modal = document.getElementById('githubProfileModal');
+  if (!modal) return;
+
+  document.getElementById('modalUsername').innerText = currentUserData.username || 'GitHub User';
+  document.getElementById('modalGithubHandle').innerText = `@${currentUserData.username || 'user'}`;
+  document.getElementById('modalGithubId').innerText = `#${currentUserData.githubId || '1001'}`;
+  document.getElementById('modalEmail').innerText = currentUserData.email || 'user@github.com';
+  document.getElementById('modalRole').innerText = currentUserData.role || 'DEVELOPER';
+  document.getElementById('modalTier').innerText = currentTier;
+  document.getElementById('modalCredits').innerText = currentUserData.buildCredits || 300;
+
+  const avatar = document.getElementById('modalAvatar');
+  if (avatar) {
+    if (currentUserData.avatarUrl) {
+      avatar.innerHTML = `<img src="${currentUserData.avatarUrl}" alt="Avatar">`;
+    } else {
+      avatar.innerHTML = `<i class="fa-brands fa-github"></i>`;
+    }
+  }
+
+  modal.style.display = 'flex';
+}
+
+function closeGithubProfileModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  const modal = document.getElementById('githubProfileModal');
+  if (modal) modal.style.display = 'none';
+}
+
+/* ─── Auto Branch Resolution ─── */
+function handleRepoUrlInput(repoUrl) {
+  clearTimeout(repoBranchDebounceTimer);
+  const badge = document.getElementById('branchDetectBadge');
+  if (badge) badge.innerText = 'Detecting...';
+
+  repoBranchDebounceTimer = setTimeout(async () => {
+    if (!repoUrl || repoUrl.length < 10) {
+      if (badge) badge.innerText = '';
+      return;
+    }
+    const branchInput = document.getElementById('newPipelineBranch');
+    if (typeof fetchGithubDefaultBranch === 'function') {
+      const resolvedBranch = await fetchGithubDefaultBranch(repoUrl);
+      if (branchInput) branchInput.value = resolvedBranch;
+      if (badge) badge.innerText = `✓ Detected (${resolvedBranch})`;
+    }
+  }, 600);
+}
 
 /* ─── Tab Navigation ─── */
-function switchTab(tabName) {
-  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+function switchTab(tabName, skipOverviewReset = false) {
+  document.querySelectorAll('.sidebar-nav .nav-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
 
   const btn = document.getElementById('tab-' + tabName);
   const page = document.getElementById('page-' + tabName);
-  if (btn)  btn.classList.add('active');
+  if (btn) btn.classList.add('active');
   if (page) page.classList.add('active');
+
+  const titleEl = document.getElementById('currentPageTitle');
+  if (titleEl) {
+    const titles = {
+      'network': 'Device Network Map',
+      'dashboard': 'CI/CD Pipeline Dashboard',
+      'create': 'Create New Pipeline',
+      'api': 'API Diagnostic Tools'
+    };
+    titleEl.innerHTML = `<i class="${btn.querySelector('i').className}"></i> ${titles[tabName] || tabName}`;
+  }
+
+  if (tabName === 'network') {
+    updateNetworkView();
+  } else if (tabName === 'dashboard') {
+    if (!skipOverviewReset) {
+      showDashboardOverview();
+    }
+  }
+}
+
+/* ─── Mode & Tier Handling ─── */
+function setTier(tier) {
+  currentTier = tier;
+  currentUserData.tier = tier;
+  updateSidebarProfile();
+  updateNetworkView();
+
+  const transferSelect = document.getElementById('newPipelineTransfer');
+  if (transferSelect) {
+    transferSelect.value = (tier === 'Pro') ? 'BLUETOOTH_P2P' : 'LOCAL';
+  }
+
+  appendLog('SYSTEM', `Operation Tier changed to: ${tier}`, 0, false);
+}
+
+function toggleTier() {
+  const nextTier = (currentTier === 'Freemium') ? 'Pro' : 'Freemium';
+  setTier(nextTier);
+}
+
+function updateSidebarProfile() {
+  const badge = document.getElementById('profileTierBadge');
+  const usernameEl = document.getElementById('profileUsername');
+  const avatarEl = document.getElementById('sidebarAvatar');
+  const card = document.querySelector('.sidebar-profile');
+
+  if (usernameEl) usernameEl.innerText = currentUserData.username || 'Developer';
+  if (badge) {
+    badge.innerText = currentTier === 'Pro' ? 'Pro Tier Active' : 'Freemium Tier';
+    badge.className = `profile-tier ${currentTier === 'Pro' ? 'pro-tier-active' : ''}`;
+  }
+  if (avatarEl && currentUserData.avatarUrl) {
+    avatarEl.innerHTML = `<img src="${currentUserData.avatarUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" alt="Avatar">`;
+  }
+  if (card) {
+    card.style.borderLeft = (currentTier === 'Pro') ? '4px solid var(--pro-color)' : 'none';
+  }
+}
+
+function updateNetworkView() {
+  const selectView = document.getElementById('modeSelectionView');
+  const mindmapView = document.getElementById('networkMindmapView');
+
+  if (currentTier === 'Pro') {
+    if (selectView) selectView.style.display = 'none';
+    if (mindmapView) mindmapView.style.display = 'flex';
+    if (scannedDevices.length === 0) {
+      triggerDeviceScan();
+    } else {
+      renderMindmap();
+    }
+  } else {
+    if (selectView) selectView.style.display = 'flex';
+    if (mindmapView) mindmapView.style.display = 'none';
+  }
+}
+
+/* ─── Bluetooth & Network Scanner (Mindmap) ─── */
+function triggerDeviceScan() {
+  const radar = document.getElementById('radarScanner');
+  const svgCanvas = document.getElementById('mindmapCanvas');
+  const scanBtn = document.getElementById('scanDevicesBtn');
+
+  if (radar) radar.style.opacity = '1';
+  if (svgCanvas) svgCanvas.style.opacity = '0.3';
+  if (scanBtn) {
+    scanBtn.disabled = true;
+    scanBtn.innerHTML = '<i class="fa-solid fa-arrows-spin fa-spin"></i> Scanning Nearby...';
+  }
+
+  closeDeviceDetails();
+
+  setTimeout(() => {
+    scannedDevices = [...MOCK_DEVICES_POOL];
+    if (radar) radar.style.opacity = '0';
+    if (svgCanvas) svgCanvas.style.opacity = '1';
+    if (scanBtn) {
+      scanBtn.disabled = false;
+      scanBtn.innerHTML = '<i class="fa-solid fa-arrows-spin"></i> Scan Nearby Devices';
+    }
+
+    renderMindmap();
+    appendLog('SCANNER', `Bluetooth & Network discovery complete. Found ${scannedDevices.length} nodes.`, 0, false);
+  }, 1600);
+}
+
+function renderMindmap() {
+  const svg = document.getElementById('mindmapCanvas');
+  if (!svg) return;
+
+  svg.innerHTML = '';
+
+  const width = svg.clientWidth || 700;
+  const height = svg.clientHeight || 500;
+  const centerX = width / 2;
+  const centerY = height / 2;
+
+  // Render Center Node (This Local PC)
+  const centerG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  centerG.setAttribute('class', 'mindmap-node center-node');
+  centerG.innerHTML = `
+    <circle cx="${centerX}" cy="${centerY}" r="38" fill="url(#centerGrad)" stroke="var(--pro-color)" stroke-width="3" filter="drop-shadow(0 0 10px rgba(139,92,246,0.3))"/>
+    <text x="${centerX}" y="${centerY - 8}" text-anchor="middle" fill="#fff" font-size="11" font-weight="800">HOST PC</text>
+    <text x="${centerX}" y="${centerY + 10}" text-anchor="middle" fill="#c084fc" font-size="8" font-weight="700">CENTRAL</text>
+  `;
+
+  let defs = svg.querySelector('defs');
+  if (!defs) {
+    defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    defs.innerHTML = `
+      <linearGradient id="centerGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#8b5cf6"/>
+        <stop offset="100%" stop-color="#4c1d95"/>
+      </linearGradient>
+      <linearGradient id="activeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#10b981"/>
+        <stop offset="100%" stop-color="#047857"/>
+      </linearGradient>
+      <linearGradient id="inactiveGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#ef4444"/>
+        <stop offset="100%" stop-color="#991b1b"/>
+      </linearGradient>
+    `;
+    svg.appendChild(defs);
+  }
+
+  const baseScale = 12;
+  const minRadius = 65;
+
+  scannedDevices.forEach((device, index) => {
+    const angle = (index * (2 * Math.PI) / scannedDevices.length) - (Math.PI / 4);
+    const radius = minRadius + (device.distance * baseScale);
+
+    const x = centerX + radius * Math.cos(angle);
+    const y = centerY + radius * Math.sin(angle);
+
+    device.x = x;
+    device.y = y;
+
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', centerX);
+    line.setAttribute('y1', centerY);
+    line.setAttribute('x2', x);
+    line.setAttribute('y2', y);
+    line.setAttribute('stroke', device.active ? '#10b981' : '#ef4444');
+    line.setAttribute('stroke-width', '1.5');
+    line.setAttribute('class', `connector-line ${device.active ? 'active' : 'inactive'}`);
+    svg.appendChild(line);
+
+    const nodeG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    nodeG.setAttribute('class', 'mindmap-node');
+    nodeG.setAttribute('transform', `translate(${x}, ${y})`);
+    nodeG.style.cursor = 'pointer';
+
+    const statusColor = device.active ? 'var(--green-500)' : 'var(--red-500)';
+    const statusSymbol = device.active ? '✓' : '✗';
+    const statusFill = device.active ? 'url(#activeGrad)' : 'url(#inactiveGrad)';
+
+    nodeG.innerHTML = `
+      <circle cx="0" cy="0" r="26" fill="${statusFill}" stroke="#fff" stroke-width="2" />
+      <rect x="-55" y="32" width="110" height="18" rx="4" fill="rgba(15,23,42,0.85)" />
+      <text x="0" y="44" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="700">${device.name}</text>
+      <rect x="-24" y="-38" width="48" height="12" rx="3" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="0" y="-29" text-anchor="middle" fill="#475569" font-size="8" font-weight="700">${device.distance}m</text>
+      <circle cx="16" cy="-16" r="8" fill="#fff" stroke="${statusColor}" stroke-width="1.5" />
+      <text x="16" y="-13" text-anchor="middle" fill="${statusColor}" font-size="9" font-weight="900">${statusSymbol}</text>
+    `;
+
+    nodeG.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showDeviceDetails(device);
+    });
+
+    svg.appendChild(nodeG);
+  });
+
+  svg.appendChild(centerG);
+}
+
+function showDeviceDetails(device) {
+  selectedDeviceNode = device;
+  const card = document.getElementById('deviceDetailCard');
+  if (!card) return;
+
+  document.getElementById('detailDeviceName').innerText = device.name;
+
+  const statusBadge = document.getElementById('detailDeviceStatus');
+  statusBadge.innerText = device.status;
+  statusBadge.className = `status-pill ${device.active ? 'success' : 'error'}`;
+
+  const icon = document.getElementById('detailDeviceIcon');
+  icon.innerHTML = `<i class="fa-solid ${device.icon}"></i>`;
+  icon.style.background = device.active ? '#d1fae5' : '#fee2e2';
+  icon.style.color = device.active ? '#047857' : '#b91c1c';
+
+  document.getElementById('detailDeviceIp').innerText = device.ip;
+  document.getElementById('detailDeviceConn').innerText = device.conn;
+  document.getElementById('detailDeviceDistance').innerText = `${device.distance} meters`;
+  document.getElementById('detailDeviceRssi').innerText = `${device.rssi} dBm`;
+  document.getElementById('detailDeviceLatency').innerText = device.active ? `${device.latency} ms` : '-';
+
+  card.style.display = 'block';
+}
+
+function closeDeviceDetails() {
+  const card = document.getElementById('deviceDetailCard');
+  if (card) card.style.display = 'none';
+  selectedDeviceNode = null;
+}
+
+function useDeviceForTransfer() {
+  if (!selectedDeviceNode) return;
+
+  const targetInput = document.getElementById('targetDeviceId');
+  if (targetInput) {
+    targetInput.value = selectedDeviceNode.id;
+  }
+
+  switchTab('api');
+  appendLog('SYSTEM', `Selected device ${selectedDeviceNode.name} (${selectedDeviceNode.id}) as API transfer destination.`, 0, false);
+}
+
+async function loadRecentPipelines() {
+  const container = document.getElementById('recentsList');
+  if (!container) return;
+
+  const list = await fetchPipelines();
+  if (!list || list.length === 0) {
+    container.innerHTML = `<div style="color:var(--slate-500); padding:0.5rem 0.75rem; font-size:0.8rem;">No pipelines found</div>`;
+    return;
+  }
+
+  container.innerHTML = list.map(p => {
+    const isActive = p.id === currentPipelineId ? ' active' : '';
+    return `
+      <div class="recent-item${isActive}" onclick="selectRecentPipeline(${p.id})">
+        <div class="recent-item-info">
+          <i class="fa-solid fa-diagram-project"></i>
+          <span>${escapeHtml(p.name)}</span>
+        </div>
+        <div class="recent-item-actions">
+          <button onclick="editPipelineName(${p.id}, event)" title="Rename"><i class="fa-solid fa-pen-to-square"></i></button>
+          <button onclick="deletePipeline(${p.id}, event)" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function showDashboardOverview() {
+  const overviewView = document.getElementById('dashboardOverviewView');
+  const detailLayout = document.getElementById('dashboardDetailLayout');
+
+  if (overviewView) overviewView.style.display = 'flex';
+  if (detailLayout) detailLayout.style.display = 'none';
+
+  renderDashboardProjectsOverview();
+}
+
+async function renderDashboardProjectsOverview() {
+  const grid = document.getElementById('dashboardOverviewGrid');
+  if (!grid) return;
+
+  grid.innerHTML = '<div style="color:var(--slate-400); font-size:0.9rem; padding:1rem;"><i class="fa-solid fa-spinner fa-spin"></i> Loading recent projects...</div>';
+
+  const pipelines = await fetchPipelines();
+
+  if (!pipelines || pipelines.length === 0) {
+    grid.innerHTML = `
+      <div class="boring-empty-card">
+        <div class="boring-emoji-ring">
+          <i class="fa-solid fa-face-meh"></i>
+        </div>
+        <h3 class="boring-title">Boring...</h3>
+        <p class="boring-desc">No pipelines created yet. Create a pipeline to start automated builds and live monitoring.</p>
+        <button class="btn-api btn-api-accent btn-boring-cta" onclick="switchTab('create')">
+          <i class="fa-solid fa-circle-plus"></i> Create Pipeline
+        </button>
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = pipelines.map(p => `
+    <div class="project-card" onclick="selectRecentPipeline(${p.id})">
+      <div class="pc-top-bar">
+        <span class="pc-id-badge">ID #${p.id}</span>
+        <span class="pc-tool-badge">${escapeHtml(p.buildToolType || 'GRADLE')}</span>
+      </div>
+      <h3 class="pc-name">${escapeHtml(p.name)}</h3>
+      <div class="pc-repo-url">
+        <i class="fa-brands fa-github"></i> ${escapeHtml(p.repositoryUrl || 'No Repository URL')}
+      </div>
+      <div class="pc-meta-row">
+        <div class="pc-meta-item"><i class="fa-solid fa-code-branch"></i> ${escapeHtml(p.branch || 'main')}</div>
+        <div class="pc-meta-item"><i class="fa-solid fa-network-wired"></i> ${escapeHtml(p.transferStrategy || 'LOCAL')}</div>
+      </div>
+      <div class="pc-footer">
+        <button class="btn-api btn-api-accent pc-open-btn" onclick="selectRecentPipeline(${p.id}); event.stopPropagation();">
+          Open Dashboard <i class="fa-solid fa-arrow-right"></i>
+        </button>
+        <div class="pc-actions">
+          <button class="btn-icon" onclick="editPipelineName(${p.id}, event)" title="Rename"><i class="fa-solid fa-pen-to-square"></i></button>
+          <button class="btn-icon btn-icon-danger" onclick="deletePipeline(${p.id}, event)" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function selectRecentPipeline(id) {
+  currentPipelineId = id;
+  const idInput = document.getElementById('pipelineIdInput');
+  if (idInput) {
+    idInput.value = id;
+  }
+  
+  // Highlight active
+  document.querySelectorAll('.recents-list .recent-item').forEach(el => el.classList.remove('active'));
+  const items = document.querySelectorAll('.recents-list .recent-item');
+  items.forEach(item => {
+    if (item.getAttribute('onclick') && item.getAttribute('onclick').includes(`selectRecentPipeline(${id})`)) {
+      item.classList.add('active');
+    }
+  });
+
+  updateSubscribedTopicLabel();
+  if (typeof stompClient !== 'undefined' && stompClient?.connected) {
+    reSubscribeTopics();
+  }
+
+  // Switch to detail view
+  const overviewView = document.getElementById('dashboardOverviewView');
+  const detailLayout = document.getElementById('dashboardDetailLayout');
+  if (overviewView) overviewView.style.display = 'none';
+  if (detailLayout) detailLayout.style.display = 'flex';
+
+  appendLog('SYSTEM', `Loaded pipeline ID: ${id}`, 0, false);
+  switchTab('dashboard', true); // Skip overview reset when selecting a specific project
+}
+
+async function editPipelineName(id, event) {
+  if (event) event.stopPropagation();
+  const newName = prompt("Enter new name for the pipeline:");
+  if (!newName || newName.trim() === '') return;
+
+  const host = document.getElementById('wsHostInput')?.value.trim() || '';
+  let errorMsg = null;
+  try {
+    const enc = encodeURIComponent(newName.trim());
+    const resp = await fetch(`${host}/api/v1/pipelines/${id}?name=${enc}`, { method: 'PUT' });
+    const body = await resp.json();
+    if (!resp.ok || !body.success) {
+      errorMsg = body?.message || `HTTP ${resp.status}`;
+    }
+  } catch (e) {
+    errorMsg = 'Network error: ' + e.message;
+  }
+
+  if (!errorMsg) {
+    appendLog('SYSTEM', `✓ Pipeline renamed to "${newName}"`, 0, false);
+    loadRecentPipelines();
+    renderDashboardProjectsOverview();
+  } else {
+    appendLog('SYSTEM', `✗ Failed to rename pipeline: ${errorMsg}`, 0, true);
+    alert(`Rename failed: ${errorMsg}`);
+  }
+}
+
+async function deletePipeline(id, event) {
+  if (event) event.stopPropagation();
+  if (!confirm("Are you sure you want to delete this pipeline?")) return;
+
+  const host = document.getElementById('wsHostInput')?.value.trim() || '';
+  let errorMsg = null;
+  try {
+    const resp = await fetch(`${host}/api/v1/pipelines/${id}`, { method: 'DELETE' });
+    const body = await resp.json();
+    if (!resp.ok || !body.success) {
+      errorMsg = body?.message || `HTTP ${resp.status}`;
+    }
+  } catch (e) {
+    errorMsg = 'Network error: ' + e.message;
+  }
+
+  if (!errorMsg) {
+    appendLog('SYSTEM', `✓ Pipeline ID: ${id} deleted.`, 0, false);
+    if (currentPipelineId === id) {
+      currentPipelineId = 1;
+      const idInput = document.getElementById('pipelineIdInput');
+      if (idInput) idInput.value = 1;
+      updateSubscribedTopicLabel();
+    }
+    loadRecentPipelines();
+    renderDashboardProjectsOverview();
+  } else {
+    appendLog('SYSTEM', `✗ Failed to delete pipeline: ${errorMsg}`, 0, true);
+    alert(`Delete failed: ${errorMsg}`);
+  }
 }
 
 /* ─── Path Dropdown ─── */
@@ -62,6 +672,8 @@ function renderVerticalNodes() {
       </div>
     `;
   }).join('');
+
+  updateTimelineProgress();
 }
 
 function applyStepStatusUpdate(dto) {
@@ -86,6 +698,99 @@ function applyStepStatusUpdate(dto) {
   if (dto.statusMessage) {
     const desc = nodeEl.querySelector('.node-desc');
     if (desc) desc.innerText = dto.statusMessage;
+  }
+
+  // Auto-complete previous steps to SUCCESS if this step is actively running or completed
+  const stepIndex = PIPELINE_STEPS.findIndex(s => s.id === dto.step);
+  if (stepIndex !== -1) {
+    for (let i = 0; i < stepIndex; i++) {
+      const prevStepId = PIPELINE_STEPS[i].id;
+      const prevNodeEl = document.getElementById(`node-${prevStepId}`);
+      if (prevNodeEl && !prevNodeEl.classList.contains('SUCCESS') && !prevNodeEl.classList.contains('FAILED')) {
+        prevNodeEl.className = 'timeline-node SUCCESS';
+        const prevChip = prevNodeEl.querySelector('.node-state-chip');
+        if (prevChip) prevChip.innerText = 'SUCCESS';
+        const prevIcon = prevNodeEl.querySelector('.node-dot i');
+        if (prevIcon) prevIcon.className = 'fa-solid fa-check';
+      }
+    }
+  }
+
+  // Handle Run/Stop button styling based on pipeline status
+  const runBtn = document.getElementById('btnRunPipeline');
+  if (runBtn) {
+    if (dto.step === 'FIND_BUILD' && (dto.state === 'IN_PROGRESS' || dto.state === 'RUNNING')) {
+      isPipelineRunningGlobal = true;
+      runBtn.className = 'btn-api btn-api-danger';
+      runBtn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop Pipeline';
+      // Reset code viewer on FIND_BUILD start to clear any previous build state
+      resetCodeViewer();
+    } else if (dto.step === 'FETCH_SOURCE' && dto.state === 'IN_PROGRESS') {
+      // Also reset on FETCH_SOURCE in case the first step was missed (e.g. Gradle cache hit)
+      if (document.getElementById('dashboardStage')?.classList.contains('has-error')) {
+        resetCodeViewer();
+      }
+    } else if (dto.state === 'FAILED' || (dto.step === 'RELOAD' && dto.state === 'SUCCESS')) {
+      isPipelineRunningGlobal = false;
+      runBtn.className = 'btn-api btn-api-accent';
+      runBtn.innerHTML = '<i class="fa-solid fa-play"></i> Run Pipeline';
+    }
+  }
+
+  updateTimelineProgress();
+}
+
+function updateTimelineProgress() {
+  const container = document.getElementById('nodesTimeline');
+  if (!container) return;
+
+  let gauge = document.getElementById('timelineProgressGauge');
+  if (!gauge) {
+    gauge = document.createElement('div');
+    gauge.id = 'timelineProgressGauge';
+    gauge.className = 'timeline-progress-gauge';
+    container.appendChild(gauge);
+  }
+
+  const nodes = Array.from(container.querySelectorAll('.timeline-node'));
+  if (nodes.length === 0) {
+    gauge.style.height = '0px';
+    return;
+  }
+
+  let lastActiveIndex = -1;
+  nodes.forEach((node, idx) => {
+    if (node.classList.contains('SUCCESS') || node.classList.contains('IN_PROGRESS') || node.classList.contains('RUNNING') || node.classList.contains('FAILED')) {
+      lastActiveIndex = idx;
+    }
+  });
+
+  if (lastActiveIndex === -1) {
+    gauge.style.height = '0px';
+    return;
+  }
+
+  const firstDot = nodes[0].querySelector('.node-dot');
+  const targetDot = nodes[lastActiveIndex].querySelector('.node-dot');
+
+  if (firstDot && targetDot) {
+    const firstTop = firstDot.offsetTop + (firstDot.offsetHeight / 2);
+    const targetTop = targetDot.offsetTop + (targetDot.offsetHeight / 2);
+    gauge.style.top = `${firstTop}px`;
+    gauge.style.height = `${targetTop - firstTop}px`;
+    
+    const targetNode = nodes[lastActiveIndex];
+    if (targetNode.classList.contains('FAILED')) {
+      gauge.style.background = 'var(--red-500)';
+    } else if (targetNode.classList.contains('SUCCESS')) {
+      if (lastActiveIndex === nodes.length - 1) {
+        gauge.style.background = 'var(--green-500)';
+      } else {
+        gauge.style.background = 'linear-gradient(to bottom, var(--green-500), var(--primary))';
+      }
+    } else {
+      gauge.style.background = 'linear-gradient(to bottom, var(--green-500), var(--primary))';
+    }
   }
 }
 
@@ -133,13 +838,157 @@ function clearLogs() {
   if (badge) badge.innerText = '0 lines';
 }
 
-/* ─── Error Split View ─── */
-function renderErrorSplitView(dto) {
-  const mainPanel   = document.getElementById('mainPanel');
-  const errorSec    = document.getElementById('errorAnalysisSection');
-  const splitGrid   = document.getElementById('splitViewGrid');
+function resetCodeViewer() {
+  if (currentSourceRenderTimer) {
+    clearInterval(currentSourceRenderTimer);
+    currentSourceRenderTimer = null;
+  }
 
-  // Fill data
+  // Close error panel & reset stage class
+  closeErrorPanel();
+
+  const idle = document.getElementById('codeViewerIdle');
+  if (idle) {
+    idle.style.display = 'flex';
+    const title = idle.querySelector('.idle-title');
+    const sub = idle.querySelector('.idle-sub');
+    if (title) title.innerText = 'Initializing Build...';
+    if (sub) sub.innerText = 'Scanning workspace and preparing build environment';
+  }
+
+  const fnEl = document.getElementById('codeViewerFilename');
+  if (fnEl) fnEl.innerText = 'Preparing build...';
+
+  const langEl = document.getElementById('codeViewerLang');
+  if (langEl) langEl.innerText = '';
+
+  const idxEl = document.getElementById('codeViewerFileIndex');
+  if (idxEl) idxEl.innerText = '';
+
+  const lcEl = document.getElementById('codeViewerLineCount');
+  if (lcEl) lcEl.innerText = '';
+
+  const container = document.getElementById('codeLinesContainer');
+  if (container) container.innerHTML = '';
+}
+
+/* ─── Live Code Viewer Stream ─── */
+let currentSourceRenderTimer = null;
+
+function renderSourceFile(dto) {
+  if (!dto || !dto.lines) return;
+
+  const idle = document.getElementById('codeViewerIdle');
+  if (idle) idle.style.display = 'none';
+
+  const fnEl = document.getElementById('codeViewerFilename');
+  if (fnEl) fnEl.innerText = dto.relativePath || dto.filename || 'SourceFile';
+
+  const langEl = document.getElementById('codeViewerLang');
+  if (langEl) langEl.innerText = dto.language || 'text';
+
+  const idxEl = document.getElementById('codeViewerFileIndex');
+  if (idxEl && dto.totalFiles > 0) {
+    idxEl.innerText = `File ${dto.currentFileIndex} of ${dto.totalFiles}`;
+  }
+
+  const lcEl = document.getElementById('codeViewerLineCount');
+  if (lcEl) lcEl.innerText = `${dto.lines.length} lines`;
+
+  const container = document.getElementById('codeLinesContainer');
+  if (!container) return;
+
+  if (currentSourceRenderTimer) {
+    clearInterval(currentSourceRenderTimer);
+    currentSourceRenderTimer = null;
+  }
+
+  container.innerHTML = '';
+  const bodyEl = document.getElementById('codeViewerBody');
+
+  let lineIdx = 0;
+  const totalLines = dto.lines.length;
+  // Calculate speed so rendering finishes within ~400ms - 800ms
+  const intervalMs = Math.max(10, Math.min(40, Math.floor(600 / Math.max(1, totalLines))));
+
+  currentSourceRenderTimer = setInterval(() => {
+    if (lineIdx >= totalLines) {
+      clearInterval(currentSourceRenderTimer);
+      currentSourceRenderTimer = null;
+      return;
+    }
+
+    const lineText = dto.lines[lineIdx];
+    const lineNum = lineIdx + 1;
+    const lineEl = document.createElement('div');
+    lineEl.className = 'code-viewer-line just-added';
+    lineEl.innerHTML = `
+      <span class="cvl-num">${lineNum}</span>
+      <span class="cvl-content">${highlightSyntax(lineText, dto.language)}</span>
+    `;
+    container.appendChild(lineEl);
+    lineIdx++;
+
+    if (bodyEl) {
+      bodyEl.scrollTop = bodyEl.scrollHeight;
+    }
+  }, intervalMs);
+}
+
+/* ─── IntelliJ / Darcula Syntax Highlighter ─── */
+function highlightSyntax(lineText, lang) {
+  if (!lineText) return '';
+
+  let html = escapeHtml(lineText);
+
+  // 1. Comments (entire line)
+  if (/^\s*(\/\/|\/\*|\*|#).*/.test(lineText)) {
+    return `<span class="syn-comment">${html}</span>`;
+  }
+
+  // 2. Inline comments (e.g. `int a = 5; // comment`)
+  let commentPart = '';
+  const commentIdx = html.indexOf('//');
+  if (commentIdx !== -1) {
+    commentPart = `<span class="syn-comment">${html.substring(commentIdx)}</span>`;
+    html = html.substring(0, commentIdx);
+  }
+
+  // 3. String literals ("..." or '...')
+  const stringStore = [];
+  html = html.replace(/(&quot;[\s\S]*?&quot;|&#39;[\s\S]*?&#39;|"[^"]*"|'[^']*')/g, (match) => {
+    const placeholder = `___STR_${stringStore.length}___`;
+    stringStore.push(`<span class="syn-string">${match}</span>`);
+    return placeholder;
+  });
+
+  // 4. Annotations (@Override, @Service, @Component, etc.)
+  html = html.replace(/(@[A-Za-z0-9_]+)/g, '<span class="syn-annotation">$1</span>');
+
+  // 5. Keywords across languages (Java, Kotlin, Python, C, C++, Rust, JS, Groovy)
+  const keywordsRegex = /\b(public|private|protected|package|import|class|interface|enum|void|return|static|final|new|this|super|extends|implements|try|catch|finally|throw|throws|if|else|for|while|do|switch|case|break|continue|default|fun|val|var|def|fn|let|mut|struct|impl|use|pub|async|await|type|const|null|true|false|boolean|int|long|double|float|char|byte|short|auto|extern|register|inline|restrict|volatile|sizeof)\b/g;
+  html = html.replace(keywordsRegex, '<span class="syn-keyword">$1</span>');
+
+  // 6. Capitalized Types / Classes (String, Long, User, Pipeline, etc.)
+  html = html.replace(/\b([A-Z][A-Za-z0-9_]*)\b(?!\s*<\/span>)/g, (match) => {
+    return `<span class="syn-type">${match}</span>`;
+  });
+
+  // 7. Numbers
+  html = html.replace(/\b(\d+(\.\d+)?)\b/g, '<span class="syn-number">$1</span>');
+
+  // Restore string literals
+  stringStore.forEach((strHtml, i) => {
+    html = html.replace(`___STR_${i}___`, strHtml);
+  });
+
+  return html + commentPart;
+}
+
+/* ─── Error Panel (Split View) ─── */
+function renderErrorSplitView(dto) {
+  const stage = document.getElementById('dashboardStage');
+
   const stepBadge = document.getElementById('splitViewStepBadge');
   if (stepBadge) stepBadge.innerText = dto.failedStep || 'FAILED';
 
@@ -149,79 +998,102 @@ function renderErrorSplitView(dto) {
   const lineEl = document.getElementById('errorLineNum');
   if (lineEl) lineEl.innerText = dto.errorLineNumber || '?';
 
-  const codeBox = document.getElementById('codeSnippetBox');
-  if (codeBox && dto.codeSnippet && dto.codeSnippet.length > 0) {
-    codeBox.innerHTML = dto.codeSnippet.map((snippetLine, idx) => {
-      const lineNum = (dto.errorLineNumber - 1) + idx;
-      const isErrLine = lineNum === dto.errorLineNumber;
-      return `<div class="code-row${isErrLine ? ' target-error' : ''}">
-        <span class="log-num">${lineNum}</span>
-        <span>${escapeHtml(snippetLine)}</span>
-      </div>`;
-    }).join('');
-  }
-
   const proFlag = document.getElementById('isUltraProFlag');
   if (proFlag) proFlag.innerText = dto.isUltraProUser ? 'Ultra Pro Active' : 'Freemium Tier';
 
   const aiText = document.getElementById('aiPreviewText');
-  if (aiText) aiText.innerText = dto.aiAnalysisPreview || 'No analysis available.';
+  if (aiText) aiText.innerText = dto.aiAnalysisPreview || 'No AI analysis available.';
 
   const logBox = document.getElementById('fullTerminalLogBox');
-  if (logBox) logBox.innerText = dto.fullTerminalLog || 'No stacktrace available.';
+  if (logBox) logBox.innerText = dto.fullTerminalLog || 'No build logs available.';
 
-  // Animate: make panel side-by-side
-  if (mainPanel) mainPanel.classList.add('has-error');
+  // Show failing file code inside the main Code Viewer Panel!
+  if (dto.codeSnippet && dto.codeSnippet.length > 0) {
+    const idle = document.getElementById('codeViewerIdle');
+    if (idle) idle.style.display = 'none';
+
+    const fnEl = document.getElementById('codeViewerFilename');
+    if (fnEl) fnEl.innerText = dto.failedClassName || 'FailingSource';
+
+    const langEl = document.getElementById('codeViewerLang');
+    const langName = detectLanguageJs(dto.failedClassName || 'java');
+    if (langEl) langEl.innerText = langName;
+
+    const idxEl = document.getElementById('codeViewerFileIndex');
+    if (idxEl) idxEl.innerText = 'Error Location File';
+
+    const lcEl = document.getElementById('codeViewerLineCount');
+    if (lcEl) lcEl.innerText = `${dto.codeSnippet.length} lines`;
+
+    const container = document.getElementById('codeLinesContainer');
+    if (container) {
+      if (currentSourceRenderTimer) {
+        clearInterval(currentSourceRenderTimer);
+        currentSourceRenderTimer = null;
+      }
+      container.innerHTML = '';
+
+      dto.codeSnippet.forEach((lineText, idx) => {
+        const lineNum = idx + 1;
+        const isErrorLine = lineNum === dto.errorLineNumber;
+        const lineEl = document.createElement('div');
+        lineEl.className = isErrorLine ? 'code-viewer-line target-error' : 'code-viewer-line';
+        lineEl.innerHTML = `
+          <span class="cvl-num">${lineNum}</span>
+          <span class="cvl-content">${highlightSyntax(lineText, langName)}</span>
+        `;
+        container.appendChild(lineEl);
+      });
+
+      // Smooth scroll the target-error line to the center of code viewer body
+      // Use requestAnimationFrame to ensure DOM is fully painted before measuring
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          const targetLine = container.querySelector('.code-viewer-line.target-error');
+          const bodyEl = document.getElementById('codeViewerBody');
+          if (targetLine && bodyEl) {
+            // offsetTop is relative to offsetParent — walk up to codeViewerBody
+            let el = targetLine;
+            let top = 0;
+            while (el && el !== bodyEl) {
+              top += el.offsetTop;
+              el = el.offsetParent;
+            }
+            const centeredTop = top - (bodyEl.clientHeight / 2) + (targetLine.offsetHeight / 2);
+            bodyEl.scrollTo({ top: Math.max(0, centeredTop), behavior: 'smooth' });
+          }
+        }, 80);
+      });
+    }
+  }
+
+  if (stage) stage.classList.add('has-error');
+}
+
+function detectLanguageJs(filename) {
+  if (!filename) return 'text';
+  const name = filename.toLowerCase();
+  if (name.endsWith('.kt') || name.endsWith('.kts')) return 'kotlin';
+  if (name.endsWith('.java')) return 'java';
+  if (name.endsWith('.gradle')) return 'groovy';
+  if (name.endsWith('.py')) return 'python';
+  if (name.endsWith('.c') || name.endsWith('.h')) return 'c';
+  if (name.endsWith('.rs')) return 'rust';
+  return 'text';
+}
+
+function closeErrorPanel() {
+  const stage = document.getElementById('dashboardStage');
+  if (stage) stage.classList.remove('has-error');
 }
 
 function closeErrorAnalysis() {
-  const mainPanel = document.getElementById('mainPanel');
-  if (mainPanel) mainPanel.classList.remove('has-error');
+  closeErrorPanel();
 }
 
-/* ─── Simulations ─── */
-function simulateStepUpdate() {
-  currentStepIndex = (currentStepIndex + 1) % PIPELINE_STEPS.length;
-  renderVerticalNodes();
-  appendLog('SIMULATOR', `Step → ${PIPELINE_STEPS[currentStepIndex].id}`, 0, false);
-}
-
-function simulateLogStream() {
-  const samples = [
-    { c: 'GradleBuildStrategy', m: 'Resolving dependencies for compileClasspath…' },
-    { c: 'ProcessRunner',       m: 'Executing: ./gradlew build --no-daemon' },
-    { c: 'LogParser',           m: 'Compiler Warning: Unchecked cast on Line 32' },
-    { c: 'ArtifactService',     m: 'Compressing build output → artifact.zip' }
-  ];
-  const s = samples[Math.floor(Math.random() * samples.length)];
-  appendLog(s.c, s.m, Math.floor(Math.random() * 100), false);
-}
-
-function simulateErrorSplitView() {
-  const dto = {
-    pipelineId:      currentPipelineId,
-    failedStep:      'COMPILE',
-    failedClassName: 'PipelineExecutionService.java',
-    errorLineNumber: 42,
-    codeSnippet: [
-      '  public void executeStep(Step step) {',
-      '      if (step == null) throw new IllegalArgumentException();',
-      '      messagingTemplate.convertAndSend(dest, failedStatus); // NPE',
-      '  }'
-    ],
-    fullTerminalLog: 'java.lang.NullPointerException: Cannot invoke convertAndSend because messagingTemplate is null\n  at PipelineExecutionService.handleBuildError(PipelineExecutionService.java:42)',
-    isUltraProUser:  true,
-    aiAnalysisPreview: 'Inject @Autowired SimpMessagingTemplate in the constructor, or annotate the field with @NonNull to catch this earlier at compile-time.'
-  };
-
-  // Update the failed node visually
-  const failedNode = document.getElementById(`node-${dto.failedStep}`);
-  if (failedNode) {
-    failedNode.className = 'timeline-node FAILED';
-    const chip = failedNode.querySelector('.node-state-chip');
-    if (chip) chip.innerText = 'FAILED';
+window.addEventListener('resize', () => {
+  if (currentTier === 'Pro' && scannedDevices.length > 0) {
+    renderMindmap();
   }
+});
 
-  renderErrorSplitView(dto);
-  appendLog('ERROR', `Build error at ${dto.failedClassName}:${dto.errorLineNumber}`, dto.errorLineNumber, true);
-}

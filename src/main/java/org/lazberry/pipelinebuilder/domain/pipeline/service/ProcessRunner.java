@@ -26,10 +26,25 @@ public class ProcessRunner {
 
 			try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
 				String line;
-				while ((line = reader.readLine()) != null) logConsumer.accept(line);
+				while ((line = reader.readLine()) != null) {
+					if (Thread.currentThread().isInterrupted()) {
+						process.destroyForcibly();
+						logConsumer.accept("ERROR: Build execution was cancelled by user.");
+						return false;
+					}
+					logConsumer.accept(line);
+				}
 			}
 
-			boolean finished = process.waitFor(timeoutMinutes, TimeUnit.MINUTES);
+			boolean finished = false;
+			try {
+				finished = process.waitFor(timeoutMinutes, TimeUnit.MINUTES);
+			} catch (InterruptedException ie) {
+				process.destroyForcibly();
+				Thread.currentThread().interrupt();
+				logConsumer.accept("ERROR: Build execution was interrupted and cancelled.");
+				return false;
+			}
 
 			if (!finished) {
 				process.destroyForcibly();

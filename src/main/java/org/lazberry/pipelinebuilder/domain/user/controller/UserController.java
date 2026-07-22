@@ -2,7 +2,6 @@ package org.lazberry.pipelinebuilder.domain.user.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.lazberry.pipelinebuilder.domain.user.UserResponseDto;
-import org.lazberry.pipelinebuilder.domain.user.domain.User;
 import org.lazberry.pipelinebuilder.domain.user.repository.UserRepository;
 import org.lazberry.pipelinebuilder.global.common.ApiResponse;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

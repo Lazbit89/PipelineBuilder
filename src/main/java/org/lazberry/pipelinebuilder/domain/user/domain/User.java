@@ -39,14 +39,14 @@ public class User {
 	            @Nullable String email,
 	            @Nullable String avatarUrl,
 	            @NotNull Role role,
-	            @Nullable Tier tier,
+	            @NotNull Tier tier,
 	            @Nullable Long buildCredits) {
 		this.githubId = githubId;
 		this.username = username;
 		this.email = email;
 		this.avatarUrl = avatarUrl;
-		this.role = role;
-		this.tier = tier;
+		this.role = role == null ? Role.USER : role;
+		this.tier = tier == null ? Tier.Freemium : tier;
 		this.buildCredits = buildCredits == null ? 300L : buildCredits;
 	}
 

@@ -69,5 +69,11 @@ function reSubscribeTopics() {
     renderErrorSplitView(dto);
   });
 
+  // 4. Source Stream Topic (for live code viewer)
+  stompClient.subscribe(`/topic/pipeline/${pid}/source`, (msg) => {
+    const dto = JSON.parse(msg.body);
+    renderSourceFile(dto);
+  });
+
   appendLog('SYSTEM', `Subscribed to /topic/pipeline/${pid}/*`, 0, false);
 }

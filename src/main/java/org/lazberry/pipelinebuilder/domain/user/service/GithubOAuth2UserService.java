@@ -41,6 +41,7 @@ public class GithubOAuth2UserService extends DefaultOAuth2UserService {
 								.email(email)
 								.avatarUrl(avatarUrl)
 								.role(Role.USER)
+								.tier(org.lazberry.pipelinebuilder.domain.user.access.Tier.Freemium)
 								.build()
 				));
 

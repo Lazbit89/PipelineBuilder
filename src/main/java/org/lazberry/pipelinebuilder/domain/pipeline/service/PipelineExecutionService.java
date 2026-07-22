@@ -17,6 +17,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PipelineExecutionService {
 	private final @NotNull SimpMessagingTemplate messagingTemplate;
+	private final org.lazberry.pipelinebuilder.domain.user.repository.UserRepository userRepository;
 
 	public void handleBuildError(Pipeline pipeline,
 	                             ProcessStep failedStep,
@@ -26,7 +27,10 @@ public class PipelineExecutionService {
 	                             String rawLog) {
 
 		Long pipelineId = pipeline.getId();
-		boolean isUltraPro = pipeline.getUser().getTier() == Tier.UltimatePro;
+		Long userId = pipeline.getUser().getId();
+		org.lazberry.pipelinebuilder.domain.user.domain.User user = userRepository.findById(userId)
+				.orElseThrow(() -> new IllegalArgumentException("User not found with ID: " + userId));
+		boolean isUltraPro = user.getTier() == Tier.UltimatePro;
 
 		StepStatusUpdateDto failedStatus = StepStatusUpdateDto.builder()
 				.pipelineId(pipelineId)

@@ -14,337 +14,599 @@
 </head>
 <body>
 
-  <!-- ═══════════════════════ HEADER ═══════════════════════ -->
-  <header class="app-header">
-    <div class="header-brand">
-      <div class="brand-logo">
-        <i class="fa-solid fa-cubes-stacked"></i>
-      </div>
-      <div class="brand-text">
-        <span class="brand-name">PipelineBuilder</span>
-        <span class="brand-tagline">Real-Time CI/CD Monitor</span>
-      </div>
-    </div>
-
-    <nav class="header-nav">
-      <button class="nav-btn active" id="tab-dashboard" onclick="switchTab('dashboard')">
-        <i class="fa-solid fa-gauge-high"></i> Dashboard
-      </button>
-      <button class="nav-btn" id="tab-create" onclick="switchTab('create')">
-        <i class="fa-solid fa-circle-plus"></i> Create Pipeline
-      </button>
-      <button class="nav-btn" id="tab-api" onclick="switchTab('api')">
-        <i class="fa-solid fa-sliders"></i> API Tools
-      </button>
-    </nav>
-
-    <div class="header-controls">
-      <div class="server-input-group">
-        <i class="fa-solid fa-server"></i>
-        <input type="text" id="wsHostInput" value="http://localhost:8080" placeholder="Server URL">
-      </div>
-      <div class="pipeline-id-group">
-        <span class="label">ID</span>
-        <input type="number" id="pipelineIdInput" value="1">
-      </div>
-      <button id="connectBtn" class="btn-connect" onclick="toggleStompConnection()">
-        <i class="fa-solid fa-plug"></i> Connect
-      </button>
-      <div id="statusBadge" class="status-indicator disconnected">
-        <span class="dot"></span>
-        <span id="statusText">Disconnected</span>
-      </div>
-    </div>
-  </header>
-
-  <!-- ═══════════════════════ MAIN ═══════════════════════ -->
-  <main class="app-main">
-
-    <!-- ─────────── TAB: DASHBOARD ─────────── -->
-    <section id="page-dashboard" class="page active">
-      <div class="dashboard-layout">
-
-        <!-- LEFT: Pipeline Node Timeline -->
-        <aside class="pipeline-sidebar">
-          <div class="sidebar-header">
-            <h2><i class="fa-solid fa-diagram-project"></i> Pipeline Status</h2>
-            <span class="topic-label" id="subscribedTopicLabel">pipeline/1</span>
-          </div>
-          <div class="node-timeline" id="nodesTimeline">
-            <!-- nodes rendered dynamically -->
-          </div>
-          <div class="sidebar-footer">
-            <button class="btn-sim" onclick="simulateStepUpdate()">
-              <i class="fa-solid fa-forward-step"></i> Next Step
-            </button>
-            <button class="btn-sim btn-sim-error" onclick="simulateErrorSplitView()">
-              <i class="fa-solid fa-bug"></i> Trigger Error
-            </button>
-          </div>
-        </aside>
-
-        <!-- RIGHT: Log Terminal + Error Analysis (slides in) -->
-        <div class="main-panel" id="mainPanel">
-
-          <!-- Terminal Section -->
-          <div class="terminal-section" id="terminalSection">
-            <div class="panel-header">
-              <div class="panel-title">
-                <i class="fa-solid fa-terminal"></i> Live Log Stream
-              </div>
-              <div class="panel-actions">
-                <span class="log-count" id="logCountBadge">0 lines</span>
-                <button class="btn-icon" onclick="simulateLogStream()" title="Add Sample Log">
-                  <i class="fa-solid fa-play"></i>
-                </button>
-                <button class="btn-icon btn-icon-danger" onclick="clearLogs()" title="Clear">
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
-            </div>
-            <div class="terminal-body" id="terminalConsole">
-              <div class="log-line log-dim">
-                <span class="log-num">#</span>
-                <span class="log-msg">Waiting for WebSocket connection…</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Error Analysis Section (hidden until error) -->
-          <div class="error-analysis-section" id="errorAnalysisSection">
-            <div class="panel-header">
-              <div class="panel-title error-title">
-                <i class="fa-solid fa-triangle-exclamation"></i>
-                Error Analysis — <span id="splitViewStepBadge">–</span>
-              </div>
-              <button class="btn-icon" onclick="closeErrorAnalysis()" title="Close">
-                <i class="fa-solid fa-xmark"></i>
-              </button>
-            </div>
-
-            <!-- Code Snippet -->
-            <div class="code-editor-box">
-              <div class="code-editor-header">
-                <span><i class="fa-solid fa-file-code"></i> <span id="errorClassName">–</span></span>
-                <span class="error-line-badge">Line <span id="errorLineNum">–</span></span>
-              </div>
-              <div class="code-lines" id="codeSnippetBox">
-                <!-- rendered dynamically -->
-              </div>
-            </div>
-
-            <!-- AI Analysis -->
-            <div class="ai-analysis-box" id="aiAnalysisBox">
-              <div class="ai-analysis-header">
-                <span class="ultra-badge"><i class="fa-solid fa-sparkles"></i> AI Analysis</span>
-                <span class="tier-label" id="isUltraProFlag">–</span>
-              </div>
-              <p class="ai-preview" id="aiPreviewText">Analyzing…</p>
-              <div class="stack-trace" id="fullTerminalLogBox">–</div>
-            </div>
-          </div>
-
+  <div class="app-layout">
+    <!-- ═══════════════════════ LEFT SIDEBAR ═══════════════════════ -->
+    <aside class="app-sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo">
+          <i class="fa-solid fa-cubes-stacked"></i>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">PipelineBuilder</span>
+          <span class="brand-tagline">Real-Time CI/CD Monitor</span>
         </div>
       </div>
-    </section>
 
-    <!-- ─────────── TAB: CREATE PIPELINE ─────────── -->
-    <section id="page-create" class="page">
-      <div class="form-page">
-        <div class="form-card">
-          <div class="form-card-header">
-            <i class="fa-solid fa-circle-plus"></i>
-            <div>
-              <h1 class="form-title">Create Pipeline</h1>
-              <p class="form-subtitle">Configure and launch a new CI/CD pipeline</p>
-            </div>
+      <nav class="sidebar-nav">
+        <button class="nav-btn active" id="tab-network" onclick="switchTab('network')">
+          <i class="fa-solid fa-circle-nodes"></i> Device Network
+        </button>
+        <button class="nav-btn" id="tab-dashboard" onclick="switchTab('dashboard')">
+          <i class="fa-solid fa-gauge-high"></i> Dashboard
+        </button>
+        <button class="nav-btn" id="tab-create" onclick="switchTab('create')">
+          <i class="fa-solid fa-circle-plus"></i> Create Pipeline
+        </button>
+        <button class="nav-btn" id="tab-api" onclick="switchTab('api')">
+          <i class="fa-solid fa-sliders"></i> API Tools
+        </button>
+      </nav>
+
+      <div class="sidebar-recents">
+        <div class="recents-header">
+          <i class="fa-solid fa-clock-rotate-left"></i> Recents
+        </div>
+        <div class="recents-list" id="recentsList">
+          <div class="recent-item active" onclick="selectRecentPipeline(1)">
+            <i class="fa-solid fa-diagram-project"></i> Pipeline #1
           </div>
+          <div class="recent-item" onclick="selectRecentPipeline(2)">
+            <i class="fa-solid fa-diagram-project"></i> Pipeline #2
+          </div>
+        </div>
+      </div>
 
-          <div class="form-body">
-            <div class="form-row">
-              <div class="form-field full">
-                <label>Pipeline Name</label>
-                <input type="text" id="newPipelineName" placeholder="e.g. My Android App" value="My App Pipeline">
-              </div>
-            </div>
-            <div class="form-row">
-              <div class="form-field full">
-                <label>Repository URL</label>
-                <input type="text" id="newPipelineRepo" placeholder="https://github.com/user/repo.git" value="https://github.com/user/repo.git">
-              </div>
-            </div>
-            <div class="form-row two-col">
-              <div class="form-field">
-                <label>Branch</label>
-                <input type="text" id="newPipelineBranch" placeholder="main" value="main">
-              </div>
-              <div class="form-field">
-                <label>Build Tool</label>
-                <select id="newPipelineTool">
-                  <option value="GRADLE">Gradle</option>
-                  <option value="FLUTTER">Flutter</option>
-                  <option value="REACT_NATIVE">React Native</option>
-                  <option value="IOS">iOS / Xcode</option>
-                </select>
-              </div>
-            </div>
-            <div class="form-row two-col">
-              <div class="form-field">
-                <label>Transfer Strategy</label>
-                <select id="newPipelineTransfer">
-                  <option value="LOCAL">Local</option>
-                  <option value="NETWORK">Network</option>
-                  <option value="BLUETOOTH_P2P">Bluetooth P2P</option>
-                </select>
-              </div>
-              <div class="form-field">
-                <label>Local Destination Path</label>
-                <div class="path-selector">
-                  <select id="localPathDropdown" onchange="handlePathDropdownChange(this.value)">
-                    <option value="C:\Users\lazbe\Desktop">Desktop</option>
-                    <option value="C:\Users\lazbe\Documents">Documents</option>
-                    <option value="C:\Users\lazbe\Downloads">Downloads</option>
-                    <option value="custom">Custom path…</option>
-                  </select>
+      <div class="sidebar-profile" onclick="openGithubProfileModal()">
+        <div class="profile-avatar" id="sidebarAvatar">
+          <i class="fa-brands fa-github"></i>
+        </div>
+        <div class="profile-info">
+          <div class="profile-name" id="profileUsername">Developer</div>
+          <div class="profile-tier" id="profileTierBadge">Freemium Tier</div>
+        </div>
+        <div class="profile-action">
+          <i class="fa-solid fa-user"></i>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ═══════════════════════ MAIN CONTENT ═══════════════════════ -->
+    <div class="main-container">
+      
+      <!-- HEADER CONTROLS (Top Bar) -->
+      <header class="app-header">
+        <div class="header-title">
+          <h1 id="currentPageTitle">Device Network</h1>
+        </div>
+
+        <div class="header-controls">
+          <div class="server-input-group">
+            <i class="fa-solid fa-server"></i>
+            <input type="text" id="wsHostInput" value="http://localhost:8080" placeholder="Server URL">
+          </div>
+          <div class="pipeline-id-group">
+            <span class="label">ID</span>
+            <input type="number" id="pipelineIdInput" value="1">
+          </div>
+          <button id="connectBtn" class="btn-connect" onclick="toggleStompConnection()">
+            <i class="fa-solid fa-plug"></i> Connect
+          </button>
+          <div id="statusBadge" class="status-indicator disconnected">
+            <span class="dot"></span>
+            <span id="statusText">Disconnected</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- MAIN PAGE WRAPPER -->
+      <main class="app-main">
+
+        <!-- ─────────── TAB: DEVICE NETWORK ─────────── -->
+        <section id="page-network" class="page active">
+          <div class="network-layout">
+            
+            <!-- Choose Tier / Intro Mode (Freemium UI matching sketch 1) -->
+            <div class="mode-selection-view" id="modeSelectionView">
+              <div class="selection-container">
+                <h2 class="section-title">Select Pipeline Operation Tier</h2>
+                <p class="section-desc">Choose between Free (Local) pipeline executions or Pro (Bluetooth & Network peer nodes).</p>
+                
+                <div class="nodes-connector-display">
+                  <div class="node-circle pro-circle" onclick="setTier('Pro')">
+                    <span class="node-title">Pro</span>
+                    <span class="node-sub">Network / Bluetooth</span>
+                  </div>
+                  <div class="connection-line"></div>
+                  <div class="node-circle local-circle" onclick="setTier('Freemium')">
+                    <span class="node-title">Local</span>
+                    <span class="node-sub">Single Node Free</span>
+                  </div>
+                </div>
+                
+                <div class="tier-cards-grid">
+                  <div class="tier-card freemium" onclick="setTier('Freemium')">
+                    <div class="card-badge">Current Tier</div>
+                    <h3>Local Mode (Free)</h3>
+                    <p>Execute builds on your local environment without network/bluetooth distributed task parsing.</p>
+                  </div>
+                  <div class="tier-card pro" onclick="setTier('Pro')">
+                    <div class="card-badge premium">Recommended</div>
+                    <h3>Pro Mode (Paid)</h3>
+                    <p>Unlock real-time Bluetooth P2P and Network discovery. Distributed worker mapping and transfer execution.</p>
+                  </div>
                 </div>
               </div>
             </div>
-            <div class="form-row" id="customPathRow" style="display:none;">
-              <div class="form-field full">
-                <label>Custom Path</label>
-                <input type="text" id="customLocalPath" placeholder="C:\Your\Custom\Path">
+
+            <!-- Pro Mode Scan & Mindmap View (Matching sketch 2) -->
+            <div class="network-mindmap-view" id="networkMindmapView" style="display:none;">
+              <div class="network-toolbar">
+                <div class="toolbar-info">
+                  <h3><i class="fa-solid fa-satellite-dish"></i> Distributed Node Scan</h3>
+                  <p>Searching for nearby Bluetooth & Network worker nodes...</p>
+                </div>
+                <div class="toolbar-actions">
+                  <button class="btn-api btn-scan" id="scanDevicesBtn" onclick="triggerDeviceScan()">
+                    <i class="fa-solid fa-arrows-spin fa-spin-hover"></i> Scan Nearby Devices
+                  </button>
+                </div>
+              </div>
+
+              <div class="canvas-container">
+                <!-- SVG interactive mindmap -->
+                <svg id="mindmapCanvas" class="mindmap-canvas">
+                  <!-- Connections and nodes will render dynamically -->
+                </svg>
+
+                <div class="radar-scanner" id="radarScanner">
+                  <div class="radar-line"></div>
+                  <div class="radar-text">Scanning for devices via Bluetooth & Network...</div>
+                </div>
+
+                <!-- Device Detail Card -->
+                <div class="device-detail-card" id="deviceDetailCard">
+                  <button class="close-detail-btn" onclick="closeDeviceDetails()"><i class="fa-solid fa-xmark"></i></button>
+                  <div class="detail-header">
+                    <span class="device-icon-container" id="detailDeviceIcon"><i class="fa-solid fa-laptop"></i></span>
+                    <div>
+                      <h4 id="detailDeviceName">Device Name</h4>
+                      <span class="status-pill success" id="detailDeviceStatus">Active</span>
+                    </div>
+                  </div>
+                  <div class="detail-body">
+                    <div class="detail-row">
+                      <span class="label">IP Address:</span>
+                      <span class="value" id="detailDeviceIp">-</span>
+                    </div>
+                    <div class="detail-row">
+                      <span class="label">Connection Type:</span>
+                      <span class="value" id="detailDeviceConn">-</span>
+                    </div>
+                    <div class="detail-row">
+                      <span class="label">Distance:</span>
+                      <span class="value" id="detailDeviceDistance">-</span>
+                    </div>
+                    <div class="detail-row">
+                      <span class="label">Signal (RSSI):</span>
+                      <span class="value" id="detailDeviceRssi">-</span>
+                    </div>
+                    <div class="detail-row">
+                      <span class="label">Latency:</span>
+                      <span class="value" id="detailDeviceLatency">-</span>
+                    </div>
+                  </div>
+                  <div class="detail-actions">
+                    <button class="btn-api btn-small" onclick="useDeviceForTransfer()">
+                      <i class="fa-solid fa-share-nodes"></i> Target for Transfer
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
+
           </div>
+        </section>
 
-          <div class="form-actions">
-            <button class="btn-primary-large" id="createPipelineBtn" onclick="executeCreatePipeline()">
-              <i class="fa-solid fa-hammer"></i> Create Pipeline & Open Dashboard
-            </button>
-          </div>
+        <!-- ─────────── TAB: DASHBOARD ─────────── -->
+        <section id="page-dashboard" class="page">
 
-          <!-- Response area inside create page -->
-          <div class="create-response" id="createResponse" style="display:none;">
-            <div class="response-header">
-              <span id="createStatusBadge" class="status-pill"></span>
-              <span id="createElapsed" class="elapsed-label"></span>
-            </div>
-            <pre class="response-json" id="createResponseBox"></pre>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ─────────── TAB: API TOOLS ─────────── -->
-    <section id="page-api" class="page">
-      <div class="api-tools-page">
-        <h1 class="page-heading"><i class="fa-solid fa-sliders"></i> API Tools</h1>
-
-        <div class="api-grid">
-
-          <!-- Cache Clear -->
-          <div class="api-card">
-            <div class="api-card-top">
-              <span class="api-card-title"><i class="fa-solid fa-broom"></i> Clear Cache</span>
-              <span class="method-badge post">POST</span>
-            </div>
-            <div class="api-card-body">
-              <div class="form-field">
-                <label>Rebuild Option</label>
-                <select id="cacheRebuildSelect">
-                  <option value="true">Rebuild = True</option>
-                  <option value="false">Rebuild = False</option>
-                </select>
+          <!-- ═══ 1. Projects Overview Grid View (Shown by default) ═══ -->
+          <div class="dashboard-overview-container" id="dashboardOverviewView">
+            <div class="overview-header-bar">
+              <div class="overview-header-title">
+                <h2><i class="fa-solid fa-folder-tree"></i> Recent Pipeline Projects</h2>
+                <p class="overview-subtitle">Select a pipeline project to inspect live build progress or trigger execution</p>
               </div>
-            </div>
-            <button class="btn-api" onclick="executeClearCache()">
-              <i class="fa-solid fa-rotate-right"></i> Run Clear Cache
-            </button>
-          </div>
-
-          <!-- AI Fix -->
-          <div class="api-card">
-            <div class="api-card-top">
-              <span class="api-card-title"><i class="fa-solid fa-wand-magic-sparkles"></i> AI Fix Request</span>
-              <span class="method-badge post">POST</span>
-            </div>
-            <div class="api-card-body">
-              <div class="form-field">
-                <label>Target Class</label>
-                <input type="text" id="aiClassName" value="PipelineParserService.java">
-              </div>
-              <div class="form-field">
-                <label>Line Number</label>
-                <input type="number" id="aiLineNumber" value="42">
-              </div>
-              <div class="form-field">
-                <label>Raw Log</label>
-                <input type="text" id="aiRawLog" value="NullPointerException: step runner missing instance">
-              </div>
-            </div>
-            <button class="btn-api btn-api-accent" onclick="executeAiFix()">
-              <i class="fa-solid fa-brain"></i> Request AI Fix
-            </button>
-          </div>
-
-          <!-- P2P Transfer -->
-          <div class="api-card">
-            <div class="api-card-top">
-              <span class="api-card-title"><i class="fa-solid fa-share-nodes"></i> Artifact Transfer</span>
-              <span class="method-badge post">POST</span>
-            </div>
-            <div class="api-card-body">
-              <div class="form-field">
-                <label>Strategy</label>
-                <select id="transferStrategySelect">
-                  <option value="BLUETOOTH_P2P">Bluetooth P2P</option>
-                  <option value="NETWORK">Network</option>
-                  <option value="LOCAL">Local</option>
-                </select>
-              </div>
-              <div class="form-field">
-                <label>Target Device ID</label>
-                <input type="text" id="targetDeviceId" value="DEV-ANDROID-992">
-              </div>
-            </div>
-            <button class="btn-api" onclick="executeArtifactTransfer()">
-              <i class="fa-solid fa-paper-plane"></i> Initiate Transfer
-            </button>
-          </div>
-
-          <!-- User / Download -->
-          <div class="api-card">
-            <div class="api-card-top">
-              <span class="api-card-title"><i class="fa-solid fa-user-gear"></i> User & Artifact</span>
-              <span class="method-badge get">GET</span>
-            </div>
-            <div class="api-card-body api-card-buttons">
-              <button class="btn-api" onclick="executeGetUserInfo()">
-                <i class="fa-solid fa-user"></i> My Info
-              </button>
-              <button class="btn-api" onclick="executeDownloadArtifact()">
-                <i class="fa-solid fa-download"></i> Download Artifact
+              <button class="btn-api btn-api-accent" onclick="switchTab('create')">
+                <i class="fa-solid fa-plus"></i> New Pipeline
               </button>
             </div>
-          </div>
 
-        </div>
-
-        <!-- Global Response Inspector (API Tools tab) -->
-        <div class="response-inspector">
-          <div class="response-inspector-header">
-            <span class="panel-title"><i class="fa-solid fa-code-compare"></i> Response Inspector</span>
-            <div class="response-meta">
-              <span id="httpStatusBadge" class="status-pill" style="display:none;"></span>
-              <span id="elapsedTimeBadge" class="elapsed-label">– ms</span>
+            <div class="overview-grid" id="dashboardOverviewGrid">
+              <!-- Rendered dynamically -->
             </div>
           </div>
-          <pre class="response-json" id="jsonResponseBox">/* Run any API operation above to see server response */</pre>
+
+          <!-- ═══ 2. Live Pipeline Detail View (Shown when a project is selected) ═══ -->
+          <div class="dashboard-layout" id="dashboardDetailLayout" style="display:none;">
+
+            <!-- LEFT: Pipeline Node Timeline -->
+            <aside class="pipeline-sidebar">
+              <div class="sidebar-header">
+                <button class="btn-back-overview" onclick="showDashboardOverview()" title="Back to project list">
+                  <i class="fa-solid fa-arrow-left"></i> All Projects
+                </button>
+                <h2><i class="fa-solid fa-diagram-project"></i> Pipeline Status</h2>
+                <span class="topic-label" id="subscribedTopicLabel">pipeline/1</span>
+              </div>
+              <div class="sidebar-actions">
+                <button class="btn-api btn-api-accent" id="btnRunPipeline" onclick="triggerRunPipeline()">
+                  <i class="fa-solid fa-play"></i> Run Pipeline
+                </button>
+              </div>
+              <div class="node-timeline" id="nodesTimeline">
+                <!-- nodes rendered dynamically -->
+              </div>
+            </aside>
+
+            <!-- MAIN STAGE: code viewer + error panel side by side -->
+            <div class="dashboard-stage" id="dashboardStage">
+
+              <!-- ═══ Code Viewer Panel (always visible) ═══ -->
+              <div class="code-viewer-panel" id="codeViewerPanel">
+                <div class="code-viewer-header">
+                  <div class="code-file-info">
+                    <i class="fa-solid fa-file-code"></i>
+                    <span class="code-viewer-filename" id="codeViewerFilename">Waiting for build…</span>
+                    <span class="code-lang-badge" id="codeViewerLang"></span>
+                  </div>
+                  <div class="code-viewer-meta">
+                    <span class="code-file-index" id="codeViewerFileIndex"></span>
+                    <span class="code-line-count" id="codeViewerLineCount"></span>
+                  </div>
+                </div>
+
+                <div class="code-viewer-body" id="codeViewerBody">
+                  <!-- Idle placeholder (shown before build) -->
+                  <div class="code-viewer-idle" id="codeViewerIdle">
+                    <div class="idle-icon-ring">
+                      <i class="fa-solid fa-code"></i>
+                    </div>
+                    <p class="idle-title">Code Viewer</p>
+                    <p class="idle-sub">Start a pipeline run to watch source files compile in real time</p>
+                  </div>
+
+                  <!-- Code lines container (shown during build) -->
+                  <div class="code-lines-container" id="codeLinesContainer"></div>
+                </div>
+              </div>
+
+              <!-- ═══ Error Panel (hidden, slides in from right on error) ═══ -->
+              <div class="error-panel" id="errorPanel">
+                <div class="error-panel-header">
+                  <div class="error-panel-title">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    Build Failed &mdash; <span id="splitViewStepBadge">—</span>
+                  </div>
+                  <button class="btn-icon ep-close-btn" onclick="closeErrorPanel()" title="Close error panel">
+                    <i class="fa-solid fa-xmark"></i>
+                  </button>
+                </div>
+
+                <!-- Error location bar -->
+                <div class="error-location-bar">
+                  <i class="fa-solid fa-file-code"></i>
+                  <span id="errorClassName">—</span>
+                  <span class="error-line-badge">Line <span id="errorLineNum">—</span></span>
+                </div>
+
+                <!-- Scrollable content -->
+                <div class="error-panel-body">
+                  <!-- Stack trace -->
+                  <div class="error-log-section">
+                    <div class="ep-section-title">
+                      <i class="fa-solid fa-terminal"></i> Build Log
+                    </div>
+                    <div class="error-log-box" id="fullTerminalLogBox">—</div>
+                  </div>
+
+                  <!-- AI Analysis -->
+                  <div class="ai-analysis-box" id="aiAnalysisBox">
+                    <div class="ai-analysis-header">
+                      <span class="ultra-badge"><i class="fa-solid fa-sparkles"></i> AI Analysis</span>
+                      <span class="tier-label" id="isUltraProFlag">—</span>
+                    </div>
+                    <p class="ai-preview" id="aiPreviewText">Analyzing…</p>
+                  </div>
+                </div>
+              </div>
+
+            </div><!-- /dashboard-stage -->
+          </div><!-- /dashboard-layout -->
+        </section>
+
+        <!-- Hidden terminal console (kept for internal logging, not shown in UI) -->
+        <div id="terminalConsole" style="display:none;"></div>
+
+        <!-- ─────────── TAB: CREATE PIPELINE ─────────── -->
+        <section id="page-create" class="page">
+          <div class="form-page">
+            <div class="form-card">
+              <div class="form-card-header">
+                <i class="fa-solid fa-circle-plus"></i>
+                <div>
+                  <h1 class="form-title">Create Pipeline</h1>
+                  <p class="form-subtitle">Configure and launch a new CI/CD pipeline</p>
+                </div>
+              </div>
+
+              <div class="form-body">
+                <div class="form-row">
+                  <div class="form-field full">
+                    <label>Pipeline Name</label>
+                    <input type="text" id="newPipelineName" placeholder="e.g. My Android App" value="My App Pipeline">
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-field full">
+                    <label>Repository URL (GitHub)</label>
+                    <input type="text" id="newPipelineRepo" placeholder="https://github.com/user/repo.git" value="https://github.com/user/repo.git" oninput="handleRepoUrlInput(this.value)" onchange="handleRepoUrlInput(this.value)">
+                  </div>
+                </div>
+                <div class="form-row two-col">
+                  <div class="form-field">
+                    <label>Branch <span id="branchDetectBadge" style="font-size:0.65rem; color:#3b82f6; text-transform:none; margin-left:4px;"></span></label>
+                    <input type="text" id="newPipelineBranch" placeholder="main" value="main">
+                  </div>
+                  <div class="form-field">
+                    <label>Build Tool</label>
+                    <select id="newPipelineTool">
+                      <option value="GRADLE">Gradle</option>
+                      <option value="FLUTTER">Flutter</option>
+                      <option value="REACT_NATIVE">React Native</option>
+                      <option value="IOS">iOS / Xcode</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row two-col">
+                  <div class="form-field">
+                    <label>Transfer Strategy</label>
+                    <select id="newPipelineTransfer">
+                      <option value="LOCAL">Local</option>
+                      <option value="NETWORK">Network</option>
+                      <option value="BLUETOOTH_P2P">Bluetooth P2P</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label>Local Destination Path</label>
+                    <div class="path-selector">
+                      <select id="localPathDropdown" onchange="handlePathDropdownChange(this.value)">
+                        <option value="C:\Users\lazbe\Desktop">Desktop</option>
+                        <option value="C:\Users\lazbe\Documents">Documents</option>
+                        <option value="C:\Users\lazbe\Downloads">Downloads</option>
+                        <option value="custom">Custom path…</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-row" id="customPathRow" style="display:none;">
+                  <div class="form-field full">
+                    <label>Custom Path</label>
+                    <input type="text" id="customLocalPath" placeholder="C:\Your\Custom\Path">
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button class="btn-primary-large" id="createPipelineBtn" onclick="executeCreatePipeline()">
+                  <i class="fa-solid fa-hammer"></i> Create Pipeline & Open Dashboard
+                </button>
+              </div>
+
+              <!-- Response area inside create page -->
+              <div class="create-response" id="createResponse" style="display:none;">
+                <div class="response-header">
+                  <span id="createStatusBadge" class="status-pill"></span>
+                  <span id="createElapsed" class="elapsed-label"></span>
+                </div>
+                <pre class="response-json" id="createResponseBox"></pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ─────────── TAB: API TOOLS ─────────── -->
+        <section id="page-api" class="page">
+          <div class="api-tools-page">
+            <h1 class="page-heading"><i class="fa-solid fa-sliders"></i> API Tools</h1>
+
+            <div class="api-grid">
+
+              <!-- Cache Clear -->
+              <div class="api-card">
+                <div class="api-card-top">
+                  <span class="api-card-title"><i class="fa-solid fa-broom"></i> Clear Cache</span>
+                  <span class="method-badge post">POST</span>
+                </div>
+                <div class="api-card-body">
+                  <div class="form-field">
+                    <label>Rebuild Option</label>
+                    <select id="cacheRebuildSelect">
+                      <option value="true">Rebuild = True</option>
+                      <option value="false">Rebuild = False</option>
+                    </select>
+                  </div>
+                </div>
+                <button class="btn-api" onclick="executeClearCache()">
+                  <i class="fa-solid fa-rotate-right"></i> Run Clear Cache
+                </button>
+              </div>
+
+              <!-- AI Fix -->
+              <div class="api-card">
+                <div class="api-card-top">
+                  <span class="api-card-title"><i class="fa-solid fa-wand-magic-sparkles"></i> AI Fix Request</span>
+                  <span class="method-badge post">POST</span>
+                </div>
+                <div class="api-card-body">
+                  <div class="form-field">
+                    <label>Target Class</label>
+                    <input type="text" id="aiClassName" value="PipelineParserService.java">
+                  </div>
+                  <div class="form-field">
+                    <label>Line Number</label>
+                    <input type="number" id="aiLineNumber" value="42">
+                  </div>
+                  <div class="form-field">
+                    <label>Raw Log</label>
+                    <input type="text" id="aiRawLog" value="NullPointerException: step runner missing instance">
+                  </div>
+                </div>
+                <button class="btn-api btn-api-accent" onclick="executeAiFix()">
+                  <i class="fa-solid fa-brain"></i> Request AI Fix
+                </button>
+              </div>
+
+              <!-- P2P Transfer -->
+              <div class="api-card">
+                <div class="api-card-top">
+                  <span class="api-card-title"><i class="fa-solid fa-share-nodes"></i> Artifact Transfer</span>
+                  <span class="method-badge post">POST</span>
+                </div>
+                <div class="api-card-body">
+                  <div class="form-field">
+                    <label>Strategy</label>
+                    <select id="transferStrategySelect">
+                      <option value="BLUETOOTH_P2P">Bluetooth P2P</option>
+                      <option value="NETWORK">Network</option>
+                      <option value="LOCAL">Local</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label>Target Device ID</label>
+                    <input type="text" id="targetDeviceId" value="DEV-ANDROID-992">
+                  </div>
+                </div>
+                <button class="btn-api" onclick="executeArtifactTransfer()">
+                  <i class="fa-solid fa-paper-plane"></i> Initiate Transfer
+                </button>
+              </div>
+
+              <!-- User / Download -->
+              <div class="api-card">
+                <div class="api-card-top">
+                  <span class="api-card-title"><i class="fa-solid fa-user-gear"></i> User & Artifact</span>
+                  <span class="method-badge get">GET</span>
+                </div>
+                <div class="api-card-body api-card-buttons">
+                  <button class="btn-api" onclick="executeGetUserInfo()">
+                    <i class="fa-solid fa-user"></i> My Info
+                  </button>
+                  <button class="btn-api" onclick="executeDownloadArtifact()">
+                    <i class="fa-solid fa-download"></i> Download Artifact
+                  </button>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Global Response Inspector -->
+            <div class="response-inspector">
+              <div class="response-inspector-header">
+                <span class="panel-title"><i class="fa-solid fa-code-compare"></i> Response Inspector</span>
+                <div class="response-meta">
+                  <span id="httpStatusBadge" class="status-pill" style="display:none;"></span>
+                  <span id="elapsedTimeBadge" class="elapsed-label">– ms</span>
+                </div>
+              </div>
+              <pre class="response-json" id="jsonResponseBox">/* Run any API operation above to see server response */</pre>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════ GITHUB MANDATORY AUTH OVERLAY ═══════════════════════ -->
+  <div class="auth-overlay" id="githubAuthOverlay">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <i class="fa-brands fa-github"></i>
+      </div>
+      <h2>GitHub Authentication</h2>
+      <p class="auth-sub">Access to PipelineBuilder requires verified GitHub credentials.</p>
+
+      <!-- Cached User Card (shown if device has cached user) -->
+      <div class="cached-user-card" id="cachedUserContainer" style="display:none;">
+        <div class="cached-avatar" id="cachedAvatar">
+          <i class="fa-solid fa-user"></i>
+        </div>
+        <div class="cached-info">
+          <div class="cached-name" id="cachedUsername">User</div>
+          <div class="cached-id" id="cachedGithubId">GitHub ID: -</div>
+        </div>
+        <button class="btn-primary-large btn-reauth" onclick="confirmReAuth()">
+          <i class="fa-solid fa-right-to-bracket"></i> Continue as <span id="cachedUserBtnLabel">User</span>
+        </button>
+      </div>
+
+      <div class="auth-actions">
+        <button class="btn-github-login" onclick="redirectToGithubOAuth()">
+          <i class="fa-brands fa-github"></i> Sign in with GitHub OAuth
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════ IN-APP GITHUB PROFILE MODAL ═══════════════════════ -->
+  <div class="modal-overlay" id="githubProfileModal" style="display:none;" onclick="closeGithubProfileModal(event)">
+    <div class="modal-card profile-modal-card" onclick="event.stopPropagation()">
+      <button class="modal-close-btn" onclick="closeGithubProfileModal()"><i class="fa-solid fa-xmark"></i></button>
+      <div class="profile-modal-header">
+        <div class="profile-modal-avatar" id="modalAvatar">
+          <i class="fa-brands fa-github"></i>
+        </div>
+        <div class="profile-modal-identity">
+          <h3 id="modalUsername">GitHub User</h3>
+          <span class="github-handle" id="modalGithubHandle">@user</span>
         </div>
       </div>
-    </section>
-
-  </main>
+      <div class="profile-modal-body">
+        <div class="profile-stat-row">
+          <span class="stat-label"><i class="fa-solid fa-id-card"></i> GitHub ID</span>
+          <span class="stat-value" id="modalGithubId">#000000</span>
+        </div>
+        <div class="profile-stat-row">
+          <span class="stat-label"><i class="fa-solid fa-envelope"></i> Email</span>
+          <span class="stat-value" id="modalEmail">user@github.com</span>
+        </div>
+        <div class="profile-stat-row">
+          <span class="stat-label"><i class="fa-solid fa-user-shield"></i> Role</span>
+          <span class="stat-value" id="modalRole">USER</span>
+        </div>
+        <div class="profile-stat-row">
+          <span class="stat-label"><i class="fa-solid fa-gem"></i> Active Tier</span>
+          <span class="stat-value tier-badge" id="modalTier">Freemium</span>
+        </div>
+        <div class="profile-stat-row">
+          <span class="stat-label"><i class="fa-solid fa-coins"></i> Build Credits</span>
+          <span class="stat-value" id="modalCredits">300</span>
+        </div>
+      </div>
+      <div class="profile-modal-footer">
+        <button class="btn-api" onclick="toggleTier(); closeGithubProfileModal();">
+          <i class="fa-solid fa-repeat"></i> Toggle Tier (Pro / Free)
+        </button>
+        <button class="btn-api btn-api-accent" onclick="redirectToGithubOAuth()">
+          <i class="fa-brands fa-github"></i> Re-authenticate GitHub
+        </button>
+        <button class="btn-api btn-api-danger" onclick="executeLogout()">
+          <i class="fa-solid fa-right-from-bracket"></i> Logout
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Scripts -->
   <script src="js/ui.js"></script>

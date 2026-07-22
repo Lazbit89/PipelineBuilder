@@ -1,6 +1,7 @@
 package org.lazberry.pipelinebuilder.domain.pipeline.service;
 
 import jakarta.annotation.Nullable;
+import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import org.springframework.stereotype.Component;
 
@@ -13,18 +14,18 @@ public class LogParser {
 
 	@Getter
 	public static class ParsedError {
-		private final String fileName;
+		private final @NotNull String fileName;
 		private final int lineNumber;
-		private final String message;
+		private final @NotNull String message;
 
-		public ParsedError(String fileName, int lineNumber, String message) {
+		public ParsedError(@NotNull String fileName, int lineNumber, @NotNull String message) {
 			this.fileName = fileName;
 			this.lineNumber = lineNumber;
 			this.message = message;
 		}
 	}
 
-	public @Nullable ParsedError parseErrorLine(String logLine) {
+	public @Nullable ParsedError parseErrorLine(@NotNull String logLine) {
 		Matcher matcher = KOTLIN_ERROR_PATTERN.matcher(logLine);
 		if (matcher.find()) {
 			String fileName = matcher.group(1);
