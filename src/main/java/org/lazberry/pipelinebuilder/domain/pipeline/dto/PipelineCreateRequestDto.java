@@ -15,4 +15,5 @@ public class PipelineCreateRequestDto {
     private String branch;
     private BuildToolType buildToolType;
     private TransferStrategy transferStrategy;
+    private String localMovePath;
 }

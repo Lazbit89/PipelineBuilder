@@ -26,8 +26,4 @@ document.addEventListener('DOMContentLoaded', () => {
       reSubscribeTopics();
     }
   });
-
-  // 5. Sync path dropdown default
-  const dropdown = document.getElementById('localPathDropdown');
-  if (dropdown) dropdown.dispatchEvent(new Event('change'));
 });

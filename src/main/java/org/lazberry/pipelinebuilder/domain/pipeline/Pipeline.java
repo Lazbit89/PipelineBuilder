@@ -44,6 +44,9 @@ public class Pipeline {
 	@Enumerated(EnumType.STRING)
 	private TransferStrategy transferStrategy;
 
+	@Column(name = "local_move_path")
+	private String localMovePath;
+
 	private Long selectedBuildNodeId;
 
 	@ManyToOne(fetch = FetchType.LAZY)
@@ -60,6 +63,7 @@ public class Pipeline {
 	                String webhookSecret,
 	                BuildToolType buildToolType,
 	                TransferStrategy transferStrategy,
+	                String localMovePath,
 	                Long selectedBuildNodeId,
 	                User user) {
 		this.name = name;
@@ -68,6 +72,7 @@ public class Pipeline {
 		this.webhookSecret = webhookSecret;
 		this.buildToolType = buildToolType;
 		this.transferStrategy = transferStrategy;
+		this.localMovePath = localMovePath;
 		this.selectedBuildNodeId = selectedBuildNodeId;
 		this.user = user;
 		this.createdAt = LocalDateTime.now();

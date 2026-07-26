@@ -23,40 +23,69 @@ public class ProcessRunner {
 			processBuilder.redirectErrorStream(true);
 
 			Process process = processBuilder.start();
-
-			try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-				String line;
-				while ((line = reader.readLine()) != null) {
-					if (Thread.currentThread().isInterrupted()) {
-						process.destroyForcibly();
-						logConsumer.accept("ERROR: Build execution was cancelled by user.");
-						return false;
+			Thread outputReader = new Thread(() -> {
+				try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+					String line;
+					while ((line = reader.readLine()) != null) {
+						logConsumer.accept(line);
 					}
-					logConsumer.accept(line);
+				} catch (Exception ignored) {
+				}
+			}, "process-output-reader");
+			outputReader.setDaemon(true);
+			outputReader.start();
+
+			boolean finished = false;
+			long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(timeoutMinutes);
+			while (!finished) {
+				if (Thread.currentThread().isInterrupted()) {
+					destroyProcessTree(process);
+					logConsumer.accept("ERROR: Build execution was cancelled by user.");
+					joinOutputReader(outputReader);
+					return false;
+				}
+
+				long remainingNanos = deadline - System.nanoTime();
+				if (remainingNanos <= 0) break;
+
+				long waitMillis = Math.max(1, Math.min(500, TimeUnit.NANOSECONDS.toMillis(remainingNanos)));
+				try {
+					finished = process.waitFor(waitMillis, TimeUnit.MILLISECONDS);
+				} catch (InterruptedException ie) {
+					destroyProcessTree(process);
+					Thread.currentThread().interrupt();
+					logConsumer.accept("ERROR: Build execution was interrupted and cancelled.");
+					joinOutputReader(outputReader);
+					return false;
 				}
 			}
 
-			boolean finished = false;
-			try {
-				finished = process.waitFor(timeoutMinutes, TimeUnit.MINUTES);
-			} catch (InterruptedException ie) {
-				process.destroyForcibly();
-				Thread.currentThread().interrupt();
-				logConsumer.accept("ERROR: Build execution was interrupted and cancelled.");
-				return false;
-			}
-
 			if (!finished) {
-				process.destroyForcibly();
+				destroyProcessTree(process);
 				logConsumer.accept("ERROR: Build timed out after " + timeoutMinutes + " minutes and was forcibly terminated.");
+				joinOutputReader(outputReader);
 				return false;
 			}
 
+			joinOutputReader(outputReader);
 			return process.exitValue() == 0;
 
 		} catch (Exception e) {
 			logConsumer.accept("ERROR: Process execution failed - " + e.getMessage());
 			return false;
 		}
+	}
+
+	private void joinOutputReader(Thread outputReader) {
+		try {
+			outputReader.join(1000);
+		} catch (InterruptedException ie) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	private void destroyProcessTree(Process process) {
+		process.toHandle().descendants().forEach(ProcessHandle::destroyForcibly);
+		process.destroyForcibly();
 	}
 }

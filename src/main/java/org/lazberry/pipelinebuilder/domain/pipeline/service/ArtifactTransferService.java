@@ -5,23 +5,29 @@ import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.lazberry.pipelinebuilder.domain.pipeline.Pipeline;
 import org.lazberry.pipelinebuilder.domain.pipeline.dto.ArtifactTransferResponseDto;
+import org.lazberry.pipelinebuilder.domain.pipeline.repository.PipelineRepository;
 import org.lazberry.pipelinebuilder.domain.user.domain.TransferStrategy;
-import org.lazberry.pipelinebuilder.domain.user.repository.PipelineStepRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.Comparator;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 public class ArtifactTransferService {
-	private final PipelineStepRepository pipelineStepRepository;
+	private static final List<String> ARTIFACT_EXTENSIONS = List.of(".jar", ".apk", ".aab", ".ipa", ".zip");
+
+	private final PipelineRepository pipelineRepository;
 
 	@Transactional(readOnly = true)
 	public ArtifactTransferResponseDto processArtifactTransfer(Long pipelineId, TransferStrategy strategy, String targetDeviceId) {
-		Pipeline ignore = pipelineStepRepository.findById(pipelineId)
-				.orElseThrow(() -> new IllegalArgumentException("Pipeline step not found with ID: " + pipelineId))
-				.getPipeline();
+		Pipeline pipeline = pipelineRepository.findById(pipelineId)
+				.orElseThrow(() -> new IllegalArgumentException("Pipeline not found with ID: " + pipelineId));
 
 		File workspaceDir = new File(System.getProperty("java.io.tmpdir"), "pipeline_workspace_" + pipelineId);
 		File artifactFile = findArtifactFile(workspaceDir);
@@ -57,6 +63,11 @@ public class ArtifactTransferService {
 			}
 			default -> {
 				String directUrl = "/api/v1/pipelines/" + pipelineId + "/artifacts/download";
+				if (pipeline.getLocalMovePath() != null && !pipeline.getLocalMovePath().isBlank()) {
+					File copiedFile = copyArtifactToLocalDestination(artifactFile, pipeline.getLocalMovePath());
+					directUrl = copiedFile.toURI().toString();
+				}
+
 				yield ArtifactTransferResponseDto.builder()
 						.pipelineId(pipelineId)
 						.artifactName(fileName)
@@ -76,10 +87,36 @@ public class ArtifactTransferService {
 
 	private @Nullable File findArtifactFile(@NotNull File workspaceDir) {
 		if (!workspaceDir.exists()) return null;
-		File[] files = workspaceDir.listFiles((dir, name) ->
-				name.endsWith(".apk") || name.endsWith(".aab") || name.endsWith(".ipa") || name.endsWith(".zip"));
 
-		if (files != null && files.length > 0) return files[0];
-		return null;
+		try (var paths = Files.walk(workspaceDir.toPath())) {
+			return paths
+					.filter(Files::isRegularFile)
+					.map(java.nio.file.Path::toFile)
+					.filter(file -> isArtifactName(file.getName()))
+					.max(Comparator.comparingLong(File::lastModified))
+					.orElse(null);
+		} catch (IOException e) {
+			return null;
+		}
+	}
+
+	private boolean isArtifactName(String name) {
+		String lower = name.toLowerCase();
+		return ARTIFACT_EXTENSIONS.stream().anyMatch(lower::endsWith)
+				&& !lower.endsWith("-sources.jar")
+				&& !lower.endsWith("-javadoc.jar");
+	}
+
+	private File copyArtifactToLocalDestination(File artifactFile, String destinationPath) {
+		try {
+			File destinationDir = new File(destinationPath);
+			Files.createDirectories(destinationDir.toPath());
+
+			File targetFile = new File(destinationDir, artifactFile.getName());
+			Files.copy(artifactFile.toPath(), targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+			return targetFile;
+		} catch (IOException e) {
+			throw new IllegalStateException("Failed to copy artifact to local destination: " + e.getMessage(), e);
+		}
 	}
 }

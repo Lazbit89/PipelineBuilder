@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,6 +24,7 @@ public class LocalBuildExecutorService {
 	private final LogParser logParser;
 	private final BuildProgressPublisher progressPublisher;
 	private final PipelineExecutionService executionService;
+	private final ArtifactTransferService artifactTransferService;
 	private final List<BuildStrategy> buildStrategies;
 	private final java.util.concurrent.ConcurrentHashMap<Long, Thread> activeThreads = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -109,27 +111,30 @@ public class LocalBuildExecutorService {
 			List<String> rawLogs = new ArrayList<>();
 			final LogParser.ParsedError[] detectedError = {null};
 
-			boolean buildSuccess = processRunner.executeCommand(buildRoot, strategy.getBuildCommand(), 15, line -> {
-				rawLogs.add(line);
-				LogParser.ParsedError parsed = logParser.parseErrorLine(line);
-				if (parsed != null) detectedError[0] = parsed;
-				publishLog(pipelineId, strategy.getSupportedType().name(), line, parsed != null);
-			});
+			boolean buildSuccess;
+			try {
+				buildSuccess = processRunner.executeCommand(buildRoot, strategy.getBuildCommand(), 15, line -> {
+					rawLogs.add(line);
+					LogParser.ParsedError parsed = logParser.parseErrorLine(line);
+					if (parsed != null) detectedError[0] = parsed;
+					publishLog(pipelineId, strategy.getSupportedType().name(), line, parsed != null);
+				});
+			} finally {
+				stopSourceStreamer(sourceStreamer);
+			}
 
 			if (!buildSuccess) {
 				LogParser.ParsedError err = detectedError[0];
-				String errClass = (err != null) ? err.getFileName() : "UnknownFile.kt";
+				File errorFile = resolveErrorFile(workingDir, buildRoot, err);
+				String errClass = resolveErrorDisplayName(workingDir, buildRoot, errorFile, err);
 				int errLine = (err != null) ? err.getLineNumber() : 1;
 
 				List<String> fileLines = new ArrayList<>();
-				if (err != null && err.getFileName() != null && !err.getFileName().isBlank()) {
-					File foundFile = findFileByName(workingDir, err.getFileName());
-					if (foundFile != null) {
-						try {
-							fileLines = Files.readAllLines(foundFile.toPath());
-						} catch (Exception e) {
-							// skip and fallback
-						}
+				if (errorFile != null) {
+					try {
+						fileLines = Files.readAllLines(errorFile.toPath());
+					} catch (Exception e) {
+						// skip and fallback
 					}
 				}
 
@@ -162,8 +167,17 @@ public class LocalBuildExecutorService {
 
 			// Step 6: TRANSFER_ARTIFACT
 			publishStepStatus(pipelineId, ProcessStep.TRANSFER_ARTIFACT, StepStatusUpdateDto.StepState.IN_PROGRESS, "Transferring artifact...", org.lazberry.pipelinebuilder.settings.Icon.TRANSFER);
-			try { Thread.sleep(500); } catch(Exception ignored) {}
-			publishStepStatus(pipelineId, ProcessStep.TRANSFER_ARTIFACT, StepStatusUpdateDto.StepState.SUCCESS, "Artifact transferred successfully", org.lazberry.pipelinebuilder.settings.Icon.SUCCESS);
+			try {
+				if (pipeline.getTransferStrategy() == org.lazberry.pipelinebuilder.domain.user.domain.TransferStrategy.LOCAL) {
+					artifactTransferService.processArtifactTransfer(pipelineId, pipeline.getTransferStrategy(), null);
+				} else {
+					Thread.sleep(500);
+				}
+				publishStepStatus(pipelineId, ProcessStep.TRANSFER_ARTIFACT, StepStatusUpdateDto.StepState.SUCCESS, "Artifact transferred successfully", org.lazberry.pipelinebuilder.settings.Icon.SUCCESS);
+			} catch (Exception e) {
+				publishStepStatus(pipelineId, ProcessStep.TRANSFER_ARTIFACT, StepStatusUpdateDto.StepState.FAILED, e.getMessage(), org.lazberry.pipelinebuilder.settings.Icon.ERROR);
+				return;
+			}
 
 			// Step 7: RELOAD
 			publishStepStatus(pipelineId, ProcessStep.RELOAD, StepStatusUpdateDto.StepState.IN_PROGRESS, "Refreshing environment", org.lazberry.pipelinebuilder.settings.Icon.RELOAD);
@@ -239,6 +253,15 @@ public class LocalBuildExecutorService {
 				.lineNumber(1)
 				.isError(isError)
 				.build());
+	}
+
+	private void stopSourceStreamer(Thread sourceStreamer) {
+		sourceStreamer.interrupt();
+		try {
+			sourceStreamer.join(1000);
+		} catch (InterruptedException ie) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	/**
@@ -323,6 +346,65 @@ public class LocalBuildExecutorService {
 			}
 		}
 		return null;
+	}
+
+	private File resolveErrorFile(File workingDir, File buildRoot, LogParser.ParsedError err) {
+		if (err == null || err.getFilePath() == null || err.getFilePath().isBlank()) {
+			return null;
+		}
+
+		String parsedPath = err.getFilePath();
+		File direct = normalizePossibleWindowsUriPath(parsedPath);
+		if (direct.isFile()) return direct;
+
+		File underBuildRoot = new File(buildRoot, parsedPath);
+		if (underBuildRoot.isFile()) return underBuildRoot;
+
+		File underWorkingDir = new File(workingDir, parsedPath);
+		if (underWorkingDir.isFile()) return underWorkingDir;
+
+		return findFileByName(workingDir, err.getFileName());
+	}
+
+	private File normalizePossibleWindowsUriPath(String parsedPath) {
+		if (parsedPath.matches("^/[A-Za-z]:/.*")) {
+			return new File(parsedPath.substring(1));
+		}
+		return new File(parsedPath);
+	}
+
+	private String resolveErrorDisplayName(File workingDir, File buildRoot, File errorFile, LogParser.ParsedError err) {
+		if (errorFile != null) {
+			String relToBuildRoot = relativizeSafely(buildRoot, errorFile);
+			if (relToBuildRoot != null) return relToBuildRoot;
+
+			String relToWorkingDir = relativizeSafely(workingDir, errorFile);
+			if (relToWorkingDir != null) return relToWorkingDir;
+
+			return errorFile.getName();
+		}
+
+		if (err != null) {
+			if (err.getFilePath() != null && !err.getFilePath().isBlank()) {
+				return err.getFilePath();
+			}
+			return err.getFileName();
+		}
+
+		return "UnknownFile.kt";
+	}
+
+	private String relativizeSafely(File root, File file) {
+		try {
+			Path rootPath = root.toPath().toAbsolutePath().normalize();
+			Path filePath = file.toPath().toAbsolutePath().normalize();
+			if (!filePath.startsWith(rootPath)) return null;
+
+			String relative = rootPath.relativize(filePath).toString().replace(File.separatorChar, '/');
+			return relative.isBlank() ? file.getName() : relative;
+		} catch (Exception ignored) {
+			return null;
+		}
 	}
 
 	private String detectLanguage(String filename) {

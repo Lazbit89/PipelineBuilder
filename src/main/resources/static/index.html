@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
@@ -15,7 +15,7 @@
 <body>
 
   <div class="app-layout">
-    <!-- ═══════════════════════ LEFT SIDEBAR ═══════════════════════ -->
+    <!-- ?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧??LEFT SIDEBAR ?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧??-->
     <aside class="app-sidebar">
       <div class="sidebar-brand">
         <div class="brand-logo">
@@ -70,7 +70,7 @@
       </div>
     </aside>
 
-    <!-- ═══════════════════════ MAIN CONTENT ═══════════════════════ -->
+    <!-- ?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧??MAIN CONTENT ?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧??-->
     <div class="main-container">
       
       <!-- HEADER CONTROLS (Top Bar) -->
@@ -101,7 +101,7 @@
       <!-- MAIN PAGE WRAPPER -->
       <main class="app-main">
 
-        <!-- ─────────── TAB: DEVICE NETWORK ─────────── -->
+        <!-- ??????????? TAB: DEVICE NETWORK ??????????? -->
         <section id="page-network" class="page active">
           <div class="network-layout">
             
@@ -207,10 +207,10 @@
           </div>
         </section>
 
-        <!-- ─────────── TAB: DASHBOARD ─────────── -->
+        <!-- ??????????? TAB: DASHBOARD ??????????? -->
         <section id="page-dashboard" class="page">
 
-          <!-- ═══ 1. Projects Overview Grid View (Shown by default) ═══ -->
+          <!-- ?먥븧??1. Projects Overview Grid View (Shown by default) ?먥븧??-->
           <div class="dashboard-overview-container" id="dashboardOverviewView">
             <div class="overview-header-bar">
               <div class="overview-header-title">
@@ -227,7 +227,7 @@
             </div>
           </div>
 
-          <!-- ═══ 2. Live Pipeline Detail View (Shown when a project is selected) ═══ -->
+          <!-- ?먥븧??2. Live Pipeline Detail View (Shown when a project is selected) ?먥븧??-->
           <div class="dashboard-layout" id="dashboardDetailLayout" style="display:none;">
 
             <!-- LEFT: Pipeline Node Timeline -->
@@ -252,12 +252,12 @@
             <!-- MAIN STAGE: code viewer + error panel side by side -->
             <div class="dashboard-stage" id="dashboardStage">
 
-              <!-- ═══ Code Viewer Panel (always visible) ═══ -->
+              <!-- ?먥븧??Code Viewer Panel (always visible) ?먥븧??-->
               <div class="code-viewer-panel" id="codeViewerPanel">
                 <div class="code-viewer-header">
                   <div class="code-file-info">
                     <i class="fa-solid fa-file-code"></i>
-                    <span class="code-viewer-filename" id="codeViewerFilename">Waiting for build…</span>
+                    <span class="code-viewer-filename" id="codeViewerFilename">Waiting for build??/span>
                     <span class="code-lang-badge" id="codeViewerLang"></span>
                   </div>
                   <div class="code-viewer-meta">
@@ -281,12 +281,12 @@
                 </div>
               </div>
 
-              <!-- ═══ Error Panel (hidden, slides in from right on error) ═══ -->
+              <!-- ?먥븧??Error Panel (hidden, slides in from right on error) ?먥븧??-->
               <div class="error-panel" id="errorPanel">
                 <div class="error-panel-header">
                   <div class="error-panel-title">
                     <i class="fa-solid fa-triangle-exclamation"></i>
-                    Build Failed &mdash; <span id="splitViewStepBadge">—</span>
+                    Build Failed &mdash; <span id="splitViewStepBadge">??/span>
                   </div>
                   <button class="btn-icon ep-close-btn" onclick="closeErrorPanel()" title="Close error panel">
                     <i class="fa-solid fa-xmark"></i>
@@ -296,8 +296,8 @@
                 <!-- Error location bar -->
                 <div class="error-location-bar">
                   <i class="fa-solid fa-file-code"></i>
-                  <span id="errorClassName">—</span>
-                  <span class="error-line-badge">Line <span id="errorLineNum">—</span></span>
+                  <span id="errorClassName">??/span>
+                  <span class="error-line-badge">Line <span id="errorLineNum">??/span></span>
                 </div>
 
                 <!-- Scrollable content -->
@@ -307,16 +307,16 @@
                     <div class="ep-section-title">
                       <i class="fa-solid fa-terminal"></i> Build Log
                     </div>
-                    <div class="error-log-box" id="fullTerminalLogBox">—</div>
+                    <div class="error-log-box" id="fullTerminalLogBox">??/div>
                   </div>
 
                   <!-- AI Analysis -->
                   <div class="ai-analysis-box" id="aiAnalysisBox">
                     <div class="ai-analysis-header">
                       <span class="ultra-badge"><i class="fa-solid fa-sparkles"></i> AI Analysis</span>
-                      <span class="tier-label" id="isUltraProFlag">—</span>
+                      <span class="tier-label" id="isUltraProFlag">??/span>
                     </div>
-                    <p class="ai-preview" id="aiPreviewText">Analyzing…</p>
+                    <p class="ai-preview" id="aiPreviewText">Analyzing??/p>
                   </div>
                 </div>
               </div>
@@ -328,7 +328,7 @@
         <!-- Hidden terminal console (kept for internal logging, not shown in UI) -->
         <div id="terminalConsole" style="display:none;"></div>
 
-        <!-- ─────────── TAB: CREATE PIPELINE ─────────── -->
+        <!-- ??????????? TAB: CREATE PIPELINE ??????????? -->
         <section id="page-create" class="page">
           <div class="form-page">
             <div class="form-card">
@@ -380,19 +380,11 @@
                   <div class="form-field">
                     <label>Local Destination Path</label>
                     <div class="path-selector">
-                      <select id="localPathDropdown" onchange="handlePathDropdownChange(this.value)">
-                        <option value="C:\Users\lazbe\Desktop">Desktop</option>
-                        <option value="C:\Users\lazbe\Documents">Documents</option>
-                        <option value="C:\Users\lazbe\Downloads">Downloads</option>
-                        <option value="custom">Custom path…</option>
-                      </select>
+                      <input type="text" id="customLocalPath" placeholder="Select a destination folder" readonly>
+                      <button type="button" class="btn-icon path-browse-btn" onclick="pickLocalDestination()" title="Browse folder">
+                        <i class="fa-solid fa-folder-open"></i>
+                      </button>
                     </div>
-                  </div>
-                </div>
-                <div class="form-row" id="customPathRow" style="display:none;">
-                  <div class="form-field full">
-                    <label>Custom Path</label>
-                    <input type="text" id="customLocalPath" placeholder="C:\Your\Custom\Path">
                   </div>
                 </div>
               </div>
@@ -415,7 +407,7 @@
           </div>
         </section>
 
-        <!-- ─────────── TAB: API TOOLS ─────────── -->
+        <!-- ??????????? TAB: API TOOLS ??????????? -->
         <section id="page-api" class="page">
           <div class="api-tools-page">
             <h1 class="page-heading"><i class="fa-solid fa-sliders"></i> API Tools</h1>
@@ -516,7 +508,7 @@
                 <span class="panel-title"><i class="fa-solid fa-code-compare"></i> Response Inspector</span>
                 <div class="response-meta">
                   <span id="httpStatusBadge" class="status-pill" style="display:none;"></span>
-                  <span id="elapsedTimeBadge" class="elapsed-label">– ms</span>
+                  <span id="elapsedTimeBadge" class="elapsed-label">??ms</span>
                 </div>
               </div>
               <pre class="response-json" id="jsonResponseBox">/* Run any API operation above to see server response */</pre>
@@ -528,7 +520,7 @@
     </div>
   </div>
 
-  <!-- ═══════════════════════ GITHUB MANDATORY AUTH OVERLAY ═══════════════════════ -->
+  <!-- ?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧??GITHUB MANDATORY AUTH OVERLAY ?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧??-->
   <div class="auth-overlay" id="githubAuthOverlay">
     <div class="auth-card">
       <div class="auth-logo">
@@ -559,7 +551,7 @@
     </div>
   </div>
 
-  <!-- ═══════════════════════ IN-APP GITHUB PROFILE MODAL ═══════════════════════ -->
+  <!-- ?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧??IN-APP GITHUB PROFILE MODAL ?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧?먥븧??-->
   <div class="modal-overlay" id="githubProfileModal" style="display:none;" onclick="closeGithubProfileModal(event)">
     <div class="modal-card profile-modal-card" onclick="event.stopPropagation()">
       <button class="modal-close-btn" onclick="closeGithubProfileModal()"><i class="fa-solid fa-xmark"></i></button>

@@ -29,6 +29,7 @@ public class PipelineService {
                 .branch(dto.getBranch())
                 .buildToolType(dto.getBuildToolType())
                 .transferStrategy(dto.getTransferStrategy())
+                .localMovePath(dto.getLocalMovePath())
                 .user(user)
                 .build();
 
@@ -82,6 +83,7 @@ public class PipelineService {
                     map.put("branch", p.getBranch());
                     map.put("buildToolType", p.getBuildToolType().name());
                     map.put("transferStrategy", p.getTransferStrategy().name());
+                    map.put("localMovePath", p.getLocalMovePath());
                     return map;
                 })
                 .collect(java.util.stream.Collectors.toList());

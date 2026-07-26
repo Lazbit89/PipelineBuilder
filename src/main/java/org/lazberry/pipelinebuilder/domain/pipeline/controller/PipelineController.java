@@ -13,6 +13,12 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
 
+import javax.swing.JFileChooser;
+import java.awt.GraphicsEnvironment;
+import java.io.File;
+import java.util.List;
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/v1/pipelines")
 @RequiredArgsConstructor
@@ -28,7 +34,7 @@ public class PipelineController {
 
     @GetMapping
     public ApiResponse<java.util.List<java.util.Map<String, Object>>> getAllPipelines() {
-        java.util.List<java.util.Map<String, Object>> pipelines = pipelineService.getAllPipelines();
+        List<Map<String, Object>> pipelines = pipelineService.getAllPipelines();
         return ApiResponse.success("Pipelines retrieved successfully.", pipelines);
     }
 
@@ -53,6 +59,26 @@ public class PipelineController {
     public ApiResponse<String> getDefaultBranch(@RequestParam String repoUrl) {
         String defaultBranch = pipelineService.fetchGithubDefaultBranch(repoUrl);
         return ApiResponse.success("Branch resolved successfully.", defaultBranch);
+    }
+
+    @GetMapping("/local-destination/pick")
+    public ApiResponse<String> pickLocalDestination() {
+        if (GraphicsEnvironment.isHeadless()) {
+            return ApiResponse.error("Folder picker is unavailable in headless mode.");
+        }
+
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Select local artifact destination");
+        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        chooser.setAcceptAllFileFilterUsed(false);
+
+        int result = chooser.showOpenDialog(null);
+        if (result != JFileChooser.APPROVE_OPTION) {
+            return ApiResponse.error("Folder selection cancelled.");
+        }
+
+        File selectedDirectory = chooser.getSelectedFile();
+        return ApiResponse.success("Folder selected successfully.", selectedDirectory.getAbsolutePath());
     }
 
     @PostMapping("/{pipelineId}/run")

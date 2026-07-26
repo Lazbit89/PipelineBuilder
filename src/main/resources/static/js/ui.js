@@ -633,11 +633,6 @@ async function deletePipeline(id, event) {
 }
 
 /* ─── Path Dropdown ─── */
-function handlePathDropdownChange(val) {
-  const customRow = document.getElementById('customPathRow');
-  if (customRow) customRow.style.display = (val === 'custom') ? 'flex' : 'none';
-}
-
 /* ─── WebSocket Label ─── */
 function updateSubscribedTopicLabel() {
   const el = document.getElementById('subscribedTopicLabel');
@@ -677,6 +672,8 @@ function renderVerticalNodes() {
 }
 
 function applyStepStatusUpdate(dto) {
+  if (dto?.pipelineId && Number(dto.pipelineId) !== Number(currentPipelineId)) return;
+
   const nodeEl = document.getElementById(`node-${dto.step}`);
   if (!nodeEl) return;
 
@@ -734,6 +731,14 @@ function applyStepStatusUpdate(dto) {
       isPipelineRunningGlobal = false;
       runBtn.className = 'btn-api btn-api-accent';
       runBtn.innerHTML = '<i class="fa-solid fa-play"></i> Run Pipeline';
+    }
+  }
+
+  if (dto.state === 'FAILED') {
+    codeViewerLockedOnError = true;
+    if (currentSourceRenderTimer) {
+      clearInterval(currentSourceRenderTimer);
+      currentSourceRenderTimer = null;
     }
   }
 
@@ -839,6 +844,8 @@ function clearLogs() {
 }
 
 function resetCodeViewer() {
+  codeViewerLockedOnError = false;
+
   if (currentSourceRenderTimer) {
     clearInterval(currentSourceRenderTimer);
     currentSourceRenderTimer = null;
@@ -874,9 +881,12 @@ function resetCodeViewer() {
 
 /* ─── Live Code Viewer Stream ─── */
 let currentSourceRenderTimer = null;
+let codeViewerLockedOnError = false;
 
 function renderSourceFile(dto) {
   if (!dto || !dto.lines) return;
+  if (dto.pipelineId && Number(dto.pipelineId) !== Number(currentPipelineId)) return;
+  if (codeViewerLockedOnError) return;
 
   const idle = document.getElementById('codeViewerIdle');
   if (idle) idle.style.display = 'none';
@@ -987,6 +997,14 @@ function highlightSyntax(lineText, lang) {
 
 /* ─── Error Panel (Split View) ─── */
 function renderErrorSplitView(dto) {
+  if (dto?.pipelineId && Number(dto.pipelineId) !== Number(currentPipelineId)) return;
+
+  codeViewerLockedOnError = true;
+  if (currentSourceRenderTimer) {
+    clearInterval(currentSourceRenderTimer);
+    currentSourceRenderTimer = null;
+  }
+
   const stage = document.getElementById('dashboardStage');
 
   const stepBadge = document.getElementById('splitViewStepBadge');
@@ -1096,4 +1114,3 @@ window.addEventListener('resize', () => {
     renderMindmap();
   }
 });
-

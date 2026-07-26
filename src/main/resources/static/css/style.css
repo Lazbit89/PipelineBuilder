@@ -1700,7 +1700,14 @@ body {
   background: #fff;
 }
 
-.path-selector select {
+.path-selector {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.path-selector input {
   width: 100%;
   background: var(--slate-50);
   border: 1.5px solid var(--slate-200);
@@ -1713,7 +1720,17 @@ body {
   transition: border-color .15s;
 }
 
-.path-selector select:focus { border-color: var(--primary); background: #fff; }
+.path-selector input:focus { border-color: var(--primary); background: #fff; }
+
+.path-selector input[readonly] {
+  cursor: default;
+}
+
+.path-browse-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-sm);
+}
 
 .form-actions {
   padding: 0 2rem 2rem;
@@ -2243,4 +2260,3 @@ body {
   z-index: 1;
   transition: height 0.4s cubic-bezier(0.4, 0, 0.2, 1), background 0.4s ease, top 0.4s ease;
 }
-

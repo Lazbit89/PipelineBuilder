@@ -59,9 +59,13 @@ async function executeCreatePipeline() {
   const buildToolType   = document.getElementById('newPipelineTool')?.value   || 'GRADLE';
   const transferStrategy= document.getElementById('newPipelineTransfer')?.value || 'LOCAL';
 
-  const dropdown  = document.getElementById('localPathDropdown');
-  const customEl  = document.getElementById('customLocalPath');
-  const localMovePath = (dropdown?.value === 'custom') ? (customEl?.value || '') : (dropdown?.value || '');
+  const localMovePath = document.getElementById('customLocalPath')?.value?.trim() || '';
+
+  if (transferStrategy === 'LOCAL' && !localMovePath) {
+    alert('Select a local destination folder before creating a LOCAL pipeline.');
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-hammer"></i> Create Pipeline & Open Dashboard'; }
+    return;
+  }
 
   const payload = { name, repositoryUrl, branch, buildToolType, transferStrategy, localMovePath };
 
@@ -115,6 +119,29 @@ function executeClearCache() {
   sendRequest(`/api/v1/pipelines/${currentPipelineId}/clear-cache?rebuild=${rebuild}`, 'POST');
 }
 
+async function pickLocalDestination() {
+  const btn = document.querySelector('.path-browse-btn');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+  }
+
+  const result = await sendRequest('/api/v1/pipelines/local-destination/pick', 'GET');
+  if (result?.data?.success && result.data.data) {
+    const input = document.getElementById('customLocalPath');
+    if (input) input.value = result.data.data;
+    appendLog('SYSTEM', `Local artifact destination selected: ${result.data.data}`, 0, false);
+  } else {
+    const msg = result?.data?.message || 'Folder selection cancelled.';
+    appendLog('SYSTEM', msg, 0, true);
+  }
+
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="fa-solid fa-folder-open"></i>';
+  }
+}
+
 function executeAiFix() {
   const className = encodeURIComponent(document.getElementById('aiClassName')?.value || '');
   const lineNo    = document.getElementById('aiLineNumber')?.value || 0;
@@ -123,10 +150,13 @@ function executeAiFix() {
   sendRequest(`/api/v1/pipelines/${currentPipelineId}/ai-fix?className=${className}&lineNumber=${lineNo}&rawLog=${rawLog}`, 'POST', snippet);
 }
 
-function executeArtifactTransfer() {
+async function executeArtifactTransfer() {
   const strategy = document.getElementById('transferStrategySelect')?.value;
   const target   = encodeURIComponent(document.getElementById('targetDeviceId')?.value || '');
-  sendRequest(`/api/v1/pipelines/${currentPipelineId}/artifacts/transfer?strategy=${strategy}&targetDeviceId=${target}`, 'POST');
+  const result = await sendRequest(`/api/v1/pipelines/${currentPipelineId}/artifacts/transfer?strategy=${strategy}&targetDeviceId=${target}`, 'POST');
+  if (result?.ok && result.data?.downloadUrl) {
+    appendLog('TRANSFER', `Artifact ready: ${result.data.downloadUrl}`, 0, false);
+  }
 }
 
 function executeGetUserInfo() {
