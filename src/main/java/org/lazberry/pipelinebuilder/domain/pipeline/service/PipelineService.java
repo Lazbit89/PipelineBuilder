@@ -38,9 +38,7 @@ public class PipelineService {
         // Generate default steps for the pipeline
         pipelineParserService.generateDefaultSteps(savedPipeline);
 
-        // Auto trigger execution in a background thread
-        new Thread(() -> buildExecutorService.executePipeline(savedPipeline)).start();
-
+        // DO NOT auto-trigger. Users should start it manually from the UI.
         return savedPipeline;
     }
 

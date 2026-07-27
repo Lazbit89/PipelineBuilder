@@ -15,6 +15,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
@@ -26,7 +29,12 @@ public class LocalBuildExecutorService {
 	private final PipelineExecutionService executionService;
 	private final ArtifactTransferService artifactTransferService;
 	private final List<BuildStrategy> buildStrategies;
-	private final java.util.concurrent.ConcurrentHashMap<Long, Thread> activeThreads = new java.util.concurrent.ConcurrentHashMap<>();
+	private final ConcurrentHashMap<Long, Thread> activeThreads = new ConcurrentHashMap<>();
+
+	// Per-pipeline latch (created when candidates are sent, released when user picks)
+	private final ConcurrentHashMap<Long, CountDownLatch> candidateLatches = new ConcurrentHashMap<>();
+	// Per-pipeline selected artifact name (set when user responds)
+	private final ConcurrentHashMap<Long, String> candidateSelections = new ConcurrentHashMap<>();
 
 	private void publishStepStatus(Long pipelineId, ProcessStep step, StepStatusUpdateDto.StepState state, String message, org.lazberry.pipelinebuilder.settings.Icon icon) {
 		progressPublisher.publishStepStatus(pipelineId, StepStatusUpdateDto.builder()
@@ -74,6 +82,10 @@ public class LocalBuildExecutorService {
 			}
 		}
 		publishStepStatus(pipelineId, ProcessStep.FIND_BUILD, StepStatusUpdateDto.StepState.SUCCESS, "Found build workspace", org.lazberry.pipelinebuilder.settings.Icon.SUCCESS);
+
+		// Immediately scan workspace for any existing artifact candidates
+		// (won't find anything yet on first build — user will be asked again after compilation)
+		// We proceed directly to fetch source; candidates will be published after BUILD step.
 
 		try {
 			// Step 2: FETCH_SOURCE
@@ -155,14 +167,60 @@ public class LocalBuildExecutorService {
 			}
 			publishStepStatus(pipelineId, ProcessStep.COMPILE, StepStatusUpdateDto.StepState.SUCCESS, "Compilation successful", org.lazberry.pipelinebuilder.settings.Icon.SUCCESS);
 
-			// Step 5: BUILD
-			publishStepStatus(pipelineId, ProcessStep.BUILD, StepStatusUpdateDto.StepState.IN_PROGRESS, "Assembling release artifact", org.lazberry.pipelinebuilder.settings.Icon.BUILD);
-			File artifact = strategy.findArtifact(workingDir);
-			if (artifact != null) {
-				publishLog(pipelineId, "ArtifactEngine", "Artifact successfully created: " + artifact.getName(), false);
-				publishStepStatus(pipelineId, ProcessStep.BUILD, StepStatusUpdateDto.StepState.SUCCESS, "Artifact created: " + artifact.getName(), org.lazberry.pipelinebuilder.settings.Icon.SUCCESS);
+			// Step 5: BUILD — find artifact candidates across ALL modules, ask user to pick
+			publishStepStatus(pipelineId, ProcessStep.BUILD, StepStatusUpdateDto.StepState.IN_PROGRESS, "Scanning artifact candidates across all modules...", org.lazberry.pipelinebuilder.settings.Icon.BUILD);
+
+			// Scan the entire workspace for all artifact files across all submodules
+			List<String> candidates = scanAllArtifactCandidates(workingDir);
+
+			if (candidates.isEmpty()) {
+				publishStepStatus(pipelineId, ProcessStep.BUILD, StepStatusUpdateDto.StepState.SUCCESS, "Build completed (no artifact files found)", org.lazberry.pipelinebuilder.settings.Icon.SUCCESS);
 			} else {
-				publishStepStatus(pipelineId, ProcessStep.BUILD, StepStatusUpdateDto.StepState.SUCCESS, "Build completed successfully", org.lazberry.pipelinebuilder.settings.Icon.SUCCESS);
+				// Publish candidates and wait for user selection (max 120 seconds)
+				CountDownLatch latch = new CountDownLatch(1);
+				candidateLatches.put(pipelineId, latch);
+				candidateSelections.remove(pipelineId);
+
+				progressPublisher.publishBuildCandidates(pipelineId,
+						org.lazberry.pipelinebuilder.domain.pipeline.dto.BuildCandidatesMessage.builder()
+								.pipelineId(pipelineId)
+								.candidates(candidates)
+								.build());
+
+				publishStepStatus(pipelineId, ProcessStep.BUILD, StepStatusUpdateDto.StepState.IN_PROGRESS,
+						"Waiting for artifact selection ("+candidates.size()+" candidates found)...",
+						org.lazberry.pipelinebuilder.settings.Icon.BUILD);
+
+				boolean selected;
+				try {
+					selected = latch.await(120, TimeUnit.SECONDS);
+				} catch (InterruptedException ie) {
+					Thread.currentThread().interrupt();
+					publishStepStatus(pipelineId, ProcessStep.BUILD, StepStatusUpdateDto.StepState.FAILED,
+							"Pipeline interrupted during artifact selection.",
+							org.lazberry.pipelinebuilder.settings.Icon.ERROR);
+					return;
+				} finally {
+					candidateLatches.remove(pipelineId);
+				}
+
+				if (!selected) {
+					publishStepStatus(pipelineId, ProcessStep.BUILD, StepStatusUpdateDto.StepState.FAILED,
+							"Artifact selection timed out (120s). Pipeline aborted.",
+							org.lazberry.pipelinebuilder.settings.Icon.ERROR);
+					return;
+				}
+
+				String chosenName = candidateSelections.remove(pipelineId);
+				if (chosenName != null && !chosenName.isBlank()) {
+					// Persist selection so ArtifactTransferService uses it
+					artifactTransferService.persistArtifactSelection(pipelineId, chosenName);
+					publishLog(pipelineId, "ArtifactEngine", "User selected artifact: " + chosenName, false);
+				}
+
+				publishStepStatus(pipelineId, ProcessStep.BUILD, StepStatusUpdateDto.StepState.SUCCESS,
+						"Artifact confirmed: " + (chosenName != null ? chosenName : "(auto)"),
+						org.lazberry.pipelinebuilder.settings.Icon.SUCCESS);
 			}
 
 			// Step 6: TRANSFER_ARTIFACT
@@ -186,6 +244,18 @@ public class LocalBuildExecutorService {
 
 		} finally {
 			activeThreads.remove(pipelineId);
+		}
+	}
+
+	/**
+	 * Called by the Controller when the frontend POSTs the user's artifact choice.
+	 * Releases the CountDownLatch so the pipeline thread can continue.
+	 */
+	public void submitArtifactSelection(Long pipelineId, String artifactName) {
+		candidateSelections.put(pipelineId, artifactName);
+		CountDownLatch latch = candidateLatches.get(pipelineId);
+		if (latch != null) {
+			latch.countDown();
 		}
 	}
 
@@ -243,6 +313,33 @@ public class LocalBuildExecutorService {
 			default:
 				return false;
 		}
+	}
+
+	/**
+	 * Recursively scans the entire workspace for all artifact files across all submodules.
+	 * Returns relative paths from the workspace root so users can identify them by module.
+	 */
+	private List<String> scanAllArtifactCandidates(File workingDir) {
+		List<String> result = new ArrayList<>();
+		Path workspacePath = workingDir.toPath().toAbsolutePath().normalize();
+		try (var stream = Files.walk(workingDir.toPath())) {
+			stream
+					.filter(Files::isRegularFile)
+					.filter(p -> isArtifactFile(p.getFileName().toString()))
+					.forEach(p -> {
+						String rel = workspacePath.relativize(p.toAbsolutePath().normalize()).toString().replace(File.separatorChar, '/');
+						result.add(rel);
+					});
+		} catch (Exception e) {
+			// return whatever was found so far
+		}
+		return result;
+	}
+
+	private boolean isArtifactFile(String name) {
+		String lower = name.toLowerCase();
+		return (lower.endsWith(".jar") || lower.endsWith(".apk") || lower.endsWith(".aab") || lower.endsWith(".ipa"))
+				&& !lower.endsWith("-sources.jar") && !lower.endsWith("-javadoc.jar");
 	}
 
 	private void publishLog(Long pipelineId, String className, String line, boolean isError) {

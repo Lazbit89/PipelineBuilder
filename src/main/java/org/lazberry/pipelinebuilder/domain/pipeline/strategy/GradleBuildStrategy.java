@@ -17,7 +17,9 @@ public class GradleBuildStrategy implements BuildStrategy {
 	@Override
 	public String getCleanCommand() {
 		boolean isWindows = System.getProperty("os.name").toLowerCase().contains("win");
-		return isWindows ? "gradlew.bat clean --no-build-cache" : "./gradlew clean --no-build-cache";
+		String javaHome = System.getProperty("java.home");
+		String javaHomeOpt = (javaHome != null && !javaHome.isBlank()) ? " -Dorg.gradle.java.home=\"" + javaHome + "\"" : "";
+		return isWindows ? "gradlew.bat clean --no-build-cache" + javaHomeOpt : "./gradlew clean --no-build-cache" + javaHomeOpt;
 	}
 
 	/**
@@ -27,7 +29,9 @@ public class GradleBuildStrategy implements BuildStrategy {
 	@Override
 	public String getBuildCommand() {
 		boolean isWindows = System.getProperty("os.name").toLowerCase().contains("win");
-		return isWindows ? "gradlew.bat build" : "./gradlew build";
+		String javaHome = System.getProperty("java.home");
+		String javaHomeOpt = (javaHome != null && !javaHome.isBlank()) ? " -Dorg.gradle.java.home=\"" + javaHome + "\"" : "";
+		return isWindows ? "gradlew.bat build" + javaHomeOpt : "./gradlew build" + javaHomeOpt;
 	}
 
 	@Override

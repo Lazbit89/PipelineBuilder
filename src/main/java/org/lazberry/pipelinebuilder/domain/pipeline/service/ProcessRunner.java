@@ -19,6 +19,12 @@ public class ProcessRunner {
 			if (isWindows) processBuilder.command("cmd.exe", "/c", command);
 			else processBuilder.command("bash", "-c", command);
 
+			// Ensure JAVA_HOME is passed if system property java.home exists
+			String javaHome = System.getProperty("java.home");
+			if (javaHome != null && !javaHome.isBlank()) {
+				processBuilder.environment().put("JAVA_HOME", javaHome);
+			}
+
 			processBuilder.directory(workingDir);
 			processBuilder.redirectErrorStream(true);
 

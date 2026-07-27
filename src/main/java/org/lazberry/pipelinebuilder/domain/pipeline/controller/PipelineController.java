@@ -10,12 +10,18 @@ import org.lazberry.pipelinebuilder.domain.user.repository.UserRepository;
 import org.lazberry.pipelinebuilder.global.common.ApiResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
 
-import javax.swing.JFileChooser;
-import java.awt.GraphicsEnvironment;
-import java.io.File;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.Principal;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +32,8 @@ public class PipelineController {
 
     private final PipelineService pipelineService;
     private final UserRepository userRepository;
+    private final org.lazberry.pipelinebuilder.domain.pipeline.service.LocalBuildExecutorService buildExecutorService;
+    private final OAuth2AuthorizedClientService authorizedClientService;
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<@NotNull ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException e) {
@@ -61,24 +69,94 @@ public class PipelineController {
         return ApiResponse.success("Branch resolved successfully.", defaultBranch);
     }
 
+    /**
+     * Returns the authenticated GitHub user's own repository list (up to 100, sorted by updated).
+     * Uses the stored OAuth2 access token to call GitHub REST API.
+     */
+    @GetMapping("/github/my-repos")
+    public ApiResponse<String> getMyGithubRepos(Principal principal) {
+        if (principal == null) {
+            return ApiResponse.error("Not authenticated.");
+        }
+        try {
+            OAuth2AuthenticationToken authToken = (OAuth2AuthenticationToken) principal;
+            OAuth2AuthorizedClient client = authorizedClientService.loadAuthorizedClient(
+                    authToken.getAuthorizedClientRegistrationId(), authToken.getName());
+            if (client == null || client.getAccessToken() == null) {
+                return ApiResponse.error("No OAuth2 access token found.");
+            }
+            String accessToken = client.getAccessToken().getTokenValue();
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.github.com/user/repos?sort=updated&per_page=100&affiliation=owner"))
+                    .header("Authorization", "Bearer " + accessToken)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("X-GitHub-Api-Version", "2022-11-28")
+                    .GET().build();
+
+            HttpResponse<String> response = HttpClient.newHttpClient()
+                    .send(request, HttpResponse.BodyHandlers.ofString());
+
+            if (response.statusCode() == 200) {
+                return ApiResponse.success("Repositories retrieved.", response.body());
+            } else {
+                return ApiResponse.error("GitHub API error: " + response.statusCode());
+            }
+        } catch (Exception e) {
+            return ApiResponse.error("Failed to fetch repositories: " + e.getMessage());
+        }
+    }
+
     @GetMapping("/local-destination/pick")
     public ApiResponse<String> pickLocalDestination() {
-        if (GraphicsEnvironment.isHeadless()) {
-            return ApiResponse.error("Folder picker is unavailable in headless mode.");
+        try {
+            String os = System.getProperty("os.name").toLowerCase();
+            String selected;
+
+            if (os.contains("win")) {
+                // Windows: Clean C# FolderBrowserDialog call via PowerShell with STA thread and UTF-8 encoding
+                String ps = "[void][System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms'); " +
+                        "$dialog = New-Object System.Windows.Forms.FolderBrowserDialog; " +
+                        "$dialog.Description = 'Select artifact destination folder'; " +
+                        "$result = $dialog.ShowDialog(); " +
+                        "if ($result -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dialog.SelectedPath } else { Write-Output '' }";
+                Process proc = new ProcessBuilder("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps)
+                        .redirectErrorStream(true).start();
+                selected = new String(proc.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                proc.waitFor();
+            } else if (os.contains("mac")) {
+                // macOS: osascript AppleScript
+                Process proc = new ProcessBuilder("osascript", "-e",
+                        "POSIX path of (choose folder with prompt \"Select artifact destination folder\")")
+                        .redirectErrorStream(true).start();
+                selected = new String(proc.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                proc.waitFor();
+            } else {
+                // Linux: zenity GTK dialog
+                Process proc = new ProcessBuilder("zenity", "--file-selection",
+                        "--directory", "--title=Select artifact destination folder")
+                        .redirectErrorStream(true).start();
+                selected = new String(proc.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                proc.waitFor();
+            }
+
+            if (selected == null || selected.isBlank()) {
+                return ApiResponse.error("Folder selection cancelled.");
+            }
+            return ApiResponse.success("Folder selected successfully.", selected);
+        } catch (Exception e) {
+            return ApiResponse.error("Folder picker failed: " + e.getMessage());
         }
+    }
 
-        JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Select local artifact destination");
-        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-        chooser.setAcceptAllFileFilterUsed(false);
-
-        int result = chooser.showOpenDialog(null);
-        if (result != JFileChooser.APPROVE_OPTION) {
-            return ApiResponse.error("Folder selection cancelled.");
-        }
-
-        File selectedDirectory = chooser.getSelectedFile();
-        return ApiResponse.success("Folder selected successfully.", selectedDirectory.getAbsolutePath());
+    /**
+     * Called by the frontend when the user selects which artifact to use.
+     * Unblocks the pipeline thread waiting on CountDownLatch.
+     */
+    @PostMapping("/{pipelineId}/select-artifact")
+    public ApiResponse<String> selectArtifact(@PathVariable Long pipelineId, @RequestParam String artifactName) {
+        buildExecutorService.submitArtifactSelection(pipelineId, artifactName);
+        return ApiResponse.success("Artifact selection accepted.", artifactName);
     }
 
     @PostMapping("/{pipelineId}/run")

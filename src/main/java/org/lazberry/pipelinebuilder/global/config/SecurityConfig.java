@@ -26,8 +26,12 @@ public class SecurityConfig {
 						.anyRequest().permitAll()
 				)
 				.oauth2Login(oauth ->
-						oauth.userInfoEndpoint(userInfo ->
-								userInfo.userService(customOAuth2UserService)));
+						oauth
+								.loginPage("/")
+								.defaultSuccessUrl("/", true)
+								.failureUrl("/?error=oauth")
+								.userInfoEndpoint(userInfo ->
+										userInfo.userService(customOAuth2UserService)));
 
 		return http.build();
 	}

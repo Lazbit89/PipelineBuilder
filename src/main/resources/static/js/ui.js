@@ -947,14 +947,20 @@ function renderSourceFile(dto) {
 
 /* ─── IntelliJ / Darcula Syntax Highlighter ─── */
 function highlightSyntax(lineText, lang) {
-  if (!lineText) return '';
-
-  let html = escapeHtml(lineText);
+  if (!lineText && lineText !== '') return '';
+  if (lineText.length === 0) return '&nbsp;';
 
   // 1. Comments (entire line)
   if (/^\s*(\/\/|\/\*|\*|#).*/.test(lineText)) {
-    return `<span class="syn-comment">${html}</span>`;
+    return `<span class="syn-comment">${escapeHtml(lineText)}</span>`;
   }
+
+  // Preserve leading spaces for proper code indentation
+  const indentMatch = lineText.match(/^(\s+)/);
+  const leadingSpaces = indentMatch ? indentMatch[1].replace(/ /g, '&nbsp;').replace(/\t/g, '&nbsp;&nbsp;&nbsp;&nbsp;') : '';
+  const trimmedLine = indentMatch ? lineText.substring(indentMatch[1].length) : lineText;
+
+  let html = escapeHtml(trimmedLine);
 
   // 2. Inline comments (e.g. `int a = 5; // comment`)
   let commentPart = '';
@@ -973,26 +979,27 @@ function highlightSyntax(lineText, lang) {
   });
 
   // 4. Annotations (@Override, @Service, @Component, etc.)
-  html = html.replace(/(@[A-Za-z0-9_]+)/g, '<span class="syn-annotation">$1</span>');
+  // Match @ followed by letters/digits, ensuring it doesn't match inside html tags
+  html = html.replace(/(^|[^a-zA-Z0-9_-])(@[A-Za-z0-9_]+)/g, '$1<span class="syn-annotation">$2</span>');
 
-  // 5. Keywords across languages (Java, Kotlin, Python, C, C++, Rust, JS, Groovy)
+  // 5. Keywords across languages
   const keywordsRegex = /\b(public|private|protected|package|import|class|interface|enum|void|return|static|final|new|this|super|extends|implements|try|catch|finally|throw|throws|if|else|for|while|do|switch|case|break|continue|default|fun|val|var|def|fn|let|mut|struct|impl|use|pub|async|await|type|const|null|true|false|boolean|int|long|double|float|char|byte|short|auto|extern|register|inline|restrict|volatile|sizeof)\b/g;
   html = html.replace(keywordsRegex, '<span class="syn-keyword">$1</span>');
 
-  // 6. Capitalized Types / Classes (String, Long, User, Pipeline, etc.)
-  html = html.replace(/\b([A-Z][A-Za-z0-9_]*)\b(?!\s*<\/span>)/g, (match) => {
+  // 6. Capitalized Types / Classes
+  html = html.replace(/\b([A-Z][A-Za-z0-9_]*)\b(?![^<]*>)/g, (match) => {
     return `<span class="syn-type">${match}</span>`;
   });
 
   // 7. Numbers
-  html = html.replace(/\b(\d+(\.\d+)?)\b/g, '<span class="syn-number">$1</span>');
+  html = html.replace(/\b(\d+(\.\d+)?)\b(?![^<]*>)/g, '<span class="syn-number">$1</span>');
 
   // Restore string literals
   stringStore.forEach((strHtml, i) => {
     html = html.replace(`___STR_${i}___`, strHtml);
   });
 
-  return html + commentPart;
+  return leadingSpaces + html + commentPart;
 }
 
 /* ─── Error Panel (Split View) ─── */
@@ -1114,3 +1121,58 @@ window.addEventListener('resize', () => {
     renderMindmap();
   }
 });
+
+/* ─── Build Candidates Modal ─── */
+function showBuildCandidatesModal(candidates, pipelineId) {
+  const modal = document.getElementById('buildCandidatesModal');
+  const list  = document.getElementById('candidatesList');
+  if (!modal || !list) return;
+
+  modal.dataset.pipelineId = pipelineId;
+
+  list.innerHTML = candidates.map((c, i) => {
+    const filename = c.includes('/') ? c.substring(c.lastIndexOf('/') + 1) : c;
+    const dir      = c.includes('/') ? c.substring(0, c.lastIndexOf('/')) : '';
+    return `
+      <label class="candidate-item" for="cand-${i}">
+        <input type="radio" id="cand-${i}" name="artifactCandidate" value="${c}" ${i === 0 ? 'checked' : ''}>
+        <div class="candidate-info">
+          <span class="candidate-filename">${filename}</span>
+          ${dir ? `<span class="candidate-path">${dir}</span>` : ''}
+        </div>
+        <i class="fa-solid fa-box candidate-icon"></i>
+      </label>
+    `;
+  }).join('');
+
+  modal.style.display = 'flex';
+  appendLog('BUILD', `${candidates.length} artifact candidate(s) found. Awaiting your selection.`, 0, false);
+}
+
+async function confirmArtifactSelection() {
+  const modal    = document.getElementById('buildCandidatesModal');
+  const selected = document.querySelector('input[name="artifactCandidate"]:checked');
+  if (!selected) { alert('Please select an artifact.'); return; }
+
+  const pipelineId   = modal.dataset.pipelineId;
+  const artifactName = selected.value;
+
+  const confirmBtn = document.getElementById('confirmArtifactBtn');
+  if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Confirming…'; }
+
+  const host = document.getElementById('wsHostInput')?.value.trim() || '';
+  try {
+    await fetch(`${host}/api/v1/pipelines/${pipelineId}/select-artifact?artifactName=${encodeURIComponent(artifactName)}`, { method: 'POST' });
+    appendLog('BUILD', `Artifact selected: ${artifactName}`, 0, false);
+  } catch (e) {
+    appendLog('BUILD', `Selection failed: ${e.message}`, 0, true);
+  }
+
+  if (modal) modal.style.display = 'none';
+  if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.innerHTML = '<i class="fa-solid fa-check"></i> Confirm Selection'; }
+}
+
+function closeBuildCandidatesModal() {
+  const modal = document.getElementById('buildCandidatesModal');
+  if (modal) modal.style.display = 'none';
+}

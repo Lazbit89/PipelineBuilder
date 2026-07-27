@@ -18,6 +18,11 @@ document.addEventListener('DOMContentLoaded', () => {
     loadRecentPipelines();
   }
 
+  // Auto connect STOMP on startup
+  if (typeof connectStomp === 'function') {
+    connectStomp();
+  }
+
   // 4. Pipeline ID change → re-subscribe
   document.getElementById('pipelineIdInput')?.addEventListener('change', (e) => {
     currentPipelineId = parseInt(e.target.value) || 1;

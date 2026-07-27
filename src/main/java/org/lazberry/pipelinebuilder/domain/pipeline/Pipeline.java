@@ -47,6 +47,10 @@ public class Pipeline {
 	@Column(name = "local_move_path")
 	private String localMovePath;
 
+	/** Artifact filename chosen by the user each run (e.g. "XmasLegacy.jar") */
+	@Column(name = "selected_artifact_name")
+	private String selectedArtifactName;
+
 	private Long selectedBuildNodeId;
 
 	@ManyToOne(fetch = FetchType.LAZY)
@@ -80,5 +84,9 @@ public class Pipeline {
 
 	public void updateName(String name) {
 		this.name = name;
+	}
+
+	public void updateSelectedArtifact(String artifactName) {
+		this.selectedArtifactName = artifactName;
 	}
 }

@@ -20,13 +20,18 @@ function connectStomp() {
 
   stompClient.connect({}, (frame) => {
     updateConnectionStatus('connected', 'Connected');
-    document.getElementById('connectBtn').innerHTML = '<i class="fa-solid fa-plug-circle-xmark"></i> Disconnect';
+    const btn = document.getElementById('connectBtn');
+    if (btn) btn.innerHTML = '<i class="fa-solid fa-plug-circle-xmark"></i> Disconnect';
     appendLog('SYSTEM', `WebSocket connected to ${endpoint}`, 0, false);
     reSubscribeTopics();
   }, (error) => {
     updateConnectionStatus('disconnected', 'Disconnected');
-    document.getElementById('connectBtn').innerHTML = '<i class="fa-solid fa-plug"></i> Connect WebSocket';
-    appendLog('SYSTEM', `WebSocket connection failed: ${error}`, 0, true);
+    const btn = document.getElementById('connectBtn');
+    if (btn) btn.innerHTML = '<i class="fa-solid fa-plug"></i> Connect WebSocket';
+    appendLog('SYSTEM', `WebSocket connection failed: ${error}. Retrying in 5s...`, 0, true);
+    
+    // Auto-reconnect after 5 seconds if connection fails or drops
+    setTimeout(connectStomp, 5000);
   });
 }
 
@@ -34,7 +39,8 @@ function disconnectStomp() {
   if (stompClient) {
     stompClient.disconnect(() => {
       updateConnectionStatus('disconnected', 'Disconnected');
-      document.getElementById('connectBtn').innerHTML = '<i class="fa-solid fa-plug"></i> Connect WebSocket';
+      const btn = document.getElementById('connectBtn');
+      if (btn) btn.innerHTML = '<i class="fa-solid fa-plug"></i> Connect WebSocket';
       appendLog('SYSTEM', 'WebSocket disconnected.', 0, false);
     });
   }
@@ -73,6 +79,12 @@ function reSubscribeTopics() {
   stompClient.subscribe(`/topic/pipeline/${pid}/source`, (msg) => {
     const dto = JSON.parse(msg.body);
     renderSourceFile(dto);
+  });
+
+  // 5. Build Candidates Topic (artifact selection modal)
+  stompClient.subscribe(`/topic/pipeline/${pid}/candidates`, (msg) => {
+    const dto = JSON.parse(msg.body);
+    showBuildCandidatesModal(dto.candidates, dto.pipelineId);
   });
 
   appendLog('SYSTEM', `Subscribed to /topic/pipeline/${pid}/*`, 0, false);

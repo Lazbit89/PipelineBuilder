@@ -30,7 +30,7 @@ public class ArtifactTransferService {
 				.orElseThrow(() -> new IllegalArgumentException("Pipeline not found with ID: " + pipelineId));
 
 		File workspaceDir = new File(System.getProperty("java.io.tmpdir"), "pipeline_workspace_" + pipelineId);
-		File artifactFile = findArtifactFile(workspaceDir);
+		File artifactFile = findArtifactFile(workspaceDir, pipeline.getSelectedArtifactName());
 
 		if (artifactFile == null || !artifactFile.exists())
 			throw new IllegalStateException("Artifact file does not exist. Build the project first.");
@@ -85,14 +85,46 @@ public class ArtifactTransferService {
 		return findArtifactFile(workspaceDir);
 	}
 
+	/**
+	 * Persists the user-chosen artifact name to the Pipeline entity so that
+	 * subsequent transfer steps can locate the correct file.
+	 */
+	@Transactional
+	public void persistArtifactSelection(Long pipelineId, String artifactName) {
+		pipelineRepository.findById(pipelineId).ifPresent(p -> {
+			p.updateSelectedArtifact(artifactName);
+			pipelineRepository.save(p);
+		});
+	}
+
 	private @Nullable File findArtifactFile(@NotNull File workspaceDir) {
+		return findArtifactFile(workspaceDir, null);
+	}
+
+	private @Nullable File findArtifactFile(@NotNull File workspaceDir, @Nullable String preferredName) {
 		if (!workspaceDir.exists()) return null;
 
 		try (var paths = Files.walk(workspaceDir.toPath())) {
-			return paths
+			List<java.nio.file.Path> allCandidates = paths
 					.filter(Files::isRegularFile)
+					.filter(p -> isArtifactName(p.getFileName().toString()))
+					.collect(java.util.stream.Collectors.toList());
+
+			// If user has selected a specific artifact, find it by name first
+			if (preferredName != null && !preferredName.isBlank()) {
+				String preferred = preferredName.contains("/")
+						? preferredName.substring(preferredName.lastIndexOf('/') + 1)
+						: preferredName;
+				for (java.nio.file.Path p : allCandidates) {
+					if (p.getFileName().toString().equalsIgnoreCase(preferred)) {
+						return p.toFile();
+					}
+				}
+			}
+
+			// Fallback: most recently modified artifact
+			return allCandidates.stream()
 					.map(java.nio.file.Path::toFile)
-					.filter(file -> isArtifactName(file.getName()))
 					.max(Comparator.comparingLong(File::lastModified))
 					.orElse(null);
 		} catch (IOException e) {

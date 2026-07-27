@@ -98,8 +98,8 @@ async function executeCreatePipeline() {
       loadRecentPipelines();
     }
 
-    // Switch to Dashboard after short delay
-    setTimeout(() => switchTab('dashboard'), 800);
+    // Switch to new pipeline's detail view after short delay
+    setTimeout(() => selectRecentPipeline(newId), 800);
 
   } else {
     const errorMsg = result?.data?.message || (result ? `HTTP ${result.status}` : 'No response from server');
@@ -233,4 +233,131 @@ async function fetchPipelines() {
     return result.data.data;
   }
   return [];
+}
+
+/* ── My GitHub Repos ── */
+let allMyRepos = [];
+
+async function loadMyGithubRepos() {
+  const refreshBtn = document.getElementById('repoRefreshBtn');
+  const placeholder = document.getElementById('repoListPlaceholder');
+  const repoListEl = document.getElementById('repoList');
+
+  if (refreshBtn) {
+    refreshBtn.disabled = true;
+    refreshBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+  }
+  if (placeholder) placeholder.style.display = 'none';
+  if (repoListEl) {
+    repoListEl.style.display = 'flex';
+    repoListEl.innerHTML = '<div class="repo-loading"><i class="fa-solid fa-spinner fa-spin"></i><span>레포지토리 불러오는 중...</span></div>';
+  }
+
+  const result = await sendRequest('/api/v1/pipelines/github/my-repos', 'GET');
+
+  if (refreshBtn) {
+    refreshBtn.disabled = false;
+    refreshBtn.innerHTML = '<i class="fa-solid fa-rotate-right"></i>';
+  }
+
+  if (result?.ok && result.data?.data) {
+    try {
+      const repos = JSON.parse(result.data.data);
+      allMyRepos = repos;
+      renderRepoList(repos);
+    } catch (e) {
+      showRepoError('레포지토리 파싱 실패');
+    }
+  } else {
+    const msg = result?.data?.message || '인증 후 사용 가능합니다';
+    showRepoError(msg);
+  }
+}
+
+function renderRepoList(repos) {
+  const repoListEl = document.getElementById('repoList');
+  const placeholder = document.getElementById('repoListPlaceholder');
+
+  if (!repoListEl) return;
+
+  if (!repos || repos.length === 0) {
+    repoListEl.style.display = 'none';
+    if (placeholder) {
+      placeholder.style.display = 'flex';
+      placeholder.querySelector('p').textContent = '레포지토리가 없습니다';
+    }
+    return;
+  }
+
+  repoListEl.style.display = 'flex';
+  if (placeholder) placeholder.style.display = 'none';
+
+  repoListEl.innerHTML = repos.map(repo => {
+    const lang = repo.language || '';
+    const isPrivate = repo.private;
+    const updatedAt = repo.updated_at ? new Date(repo.updated_at).toLocaleDateString('ko-KR') : '';
+    const stars = repo.stargazers_count || 0;
+    return `
+      <div class="repo-item" onclick="selectMyRepo('${repo.clone_url}', '${repo.name}', '${repo.default_branch || 'main'}')" title="${repo.description || repo.name}">
+        <div class="repo-item-icon">
+          <i class="fa-solid fa-${isPrivate ? 'lock' : 'book-open'}"></i>
+        </div>
+        <div class="repo-item-info">
+          <div class="repo-item-name">${repo.name}</div>
+          <div class="repo-item-meta">
+            ${lang ? `<span class="repo-lang-dot"></span><span>${lang}</span>` : ''}
+            ${stars > 0 ? `<span><i class="fa-solid fa-star"></i> ${stars}</span>` : ''}
+            <span>${updatedAt}</span>
+          </div>
+        </div>
+        <div class="repo-item-badge ${isPrivate ? 'private' : 'public'}">${isPrivate ? 'Private' : 'Public'}</div>
+      </div>`;
+  }).join('');
+}
+
+function showRepoError(msg) {
+  const repoListEl = document.getElementById('repoList');
+  const placeholder = document.getElementById('repoListPlaceholder');
+
+  if (repoListEl) {
+    repoListEl.style.display = 'flex';
+    repoListEl.innerHTML = `<div class="repo-error"><i class="fa-solid fa-circle-exclamation"></i><span>${msg}</span></div>`;
+  }
+  if (placeholder) placeholder.style.display = 'none';
+}
+
+function selectMyRepo(cloneUrl, repoName, defaultBranch) {
+  const repoInput = document.getElementById('newPipelineRepo');
+  const branchInput = document.getElementById('newPipelineBranch');
+  const nameInput = document.getElementById('newPipelineName');
+  const badge = document.getElementById('repoSourceBadge');
+  const branchBadge = document.getElementById('branchDetectBadge');
+
+  if (repoInput) repoInput.value = cloneUrl;
+  if (branchInput) branchInput.value = defaultBranch || 'main';
+  if (nameInput && (!nameInput.value || nameInput.value === 'My App Pipeline')) {
+    nameInput.value = repoName;
+  }
+  if (badge) badge.style.display = 'inline-flex';
+  if (branchBadge) branchBadge.innerText = `✓ Detected (${defaultBranch || 'main'})`;
+
+  // Highlight selected repo item
+  document.querySelectorAll('.repo-item').forEach(el => el.classList.remove('selected'));
+  const items = document.querySelectorAll('.repo-item');
+  items.forEach(el => {
+    if (el.querySelector('.repo-item-name')?.textContent === repoName) {
+      el.classList.add('selected');
+    }
+  });
+
+  appendLog('SYSTEM', `내 레포 선택됨: ${repoName} (${cloneUrl})`, 0, false);
+}
+
+function filterRepoList(query) {
+  const filtered = query
+    ? allMyRepos.filter(r =>
+        r.name.toLowerCase().includes(query.toLowerCase()) ||
+        (r.description || '').toLowerCase().includes(query.toLowerCase()))
+    : allMyRepos;
+  renderRepoList(filtered);
 }

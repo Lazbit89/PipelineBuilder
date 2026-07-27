@@ -1,6 +1,7 @@
 package org.lazberry.pipelinebuilder.domain.pipeline.service;
 
 import lombok.RequiredArgsConstructor;
+import org.lazberry.pipelinebuilder.domain.pipeline.dto.BuildCandidatesMessage;
 import org.lazberry.pipelinebuilder.domain.pipeline.dto.BuildLogMessage;
 import org.lazberry.pipelinebuilder.domain.pipeline.dto.SourceFileMessage;
 import org.lazberry.pipelinebuilder.domain.pipeline.dto.StepStatusUpdateDto;
@@ -28,6 +29,15 @@ public class BuildProgressPublisher {
 	 */
 	public void publishSourceFile(Long pipelineId, SourceFileMessage msg) {
 		String destination = "/topic/pipeline/" + pipelineId + "/source";
+		messagingTemplate.convertAndSend(destination, msg);
+	}
+
+	/**
+	 * Sends discovered artifact candidates to the frontend for user selection.
+	 * Topic: /topic/pipeline/{id}/candidates
+	 */
+	public void publishBuildCandidates(Long pipelineId, BuildCandidatesMessage msg) {
+		String destination = "/topic/pipeline/" + pipelineId + "/candidates";
 		messagingTemplate.convertAndSend(destination, msg);
 	}
 }
