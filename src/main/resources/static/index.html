@@ -141,7 +141,18 @@
               <div class="network-toolbar">
                 <div class="toolbar-info">
                   <h3><i class="fa-solid fa-satellite-dish"></i> Distributed Node Scan</h3>
-                  <p>Searching for nearby Bluetooth &amp; Network worker nodes...</p>
+                  <p>Filter and discover nearby Bluetooth &amp; Network worker nodes</p>
+                </div>
+                <div class="scan-type-tabs" id="mainScanTypeTabs">
+                  <button class="scan-tab active" id="mainTabAll"    onclick="setScanFilter('main','ALL')">
+                    <i class="fa-solid fa-globe"></i> All
+                  </button>
+                  <button class="scan-tab" id="mainTabBluetooth" onclick="setScanFilter('main','BLUETOOTH')">
+                    <i class="fa-brands fa-bluetooth-b"></i> Bluetooth
+                  </button>
+                  <button class="scan-tab" id="mainTabNetwork"   onclick="setScanFilter('main','NETWORK')">
+                    <i class="fa-solid fa-network-wired"></i> Network
+                  </button>
                 </div>
                 <div class="toolbar-actions">
                   <button class="btn-api btn-scan" id="scanDevicesBtn" onclick="triggerDeviceScan()">
@@ -157,6 +168,7 @@
                   <div class="radar-line"></div>
                   <div class="radar-text">Scanning for devices via Bluetooth &amp; Network...</div>
                 </div>
+                <div class="mindmap-hint">Scroll to adjust distance scale &bull; Drag background to pan</div>
 
                 <!-- Device Detail Card -->
                 <div class="device-detail-card" id="deviceDetailCard">
@@ -332,22 +344,22 @@
               <div class="repo-picker-header">
                 <div class="repo-picker-title">
                   <i class="fa-brands fa-github"></i>
-                  <span>내 레포지토리</span>
+                  <span>My Repositories</span>
                 </div>
-                <button class="btn-icon repo-refresh-btn" id="repoRefreshBtn" onclick="loadMyGithubRepos()" title="새로고침">
+                <button class="btn-icon repo-refresh-btn" id="repoRefreshBtn" onclick="loadMyGithubRepos()" title="Refresh">
                   <i class="fa-solid fa-rotate-right"></i>
                 </button>
               </div>
               <div class="repo-search-bar">
                 <i class="fa-solid fa-magnifying-glass"></i>
-                <input type="text" id="repoSearchInput" placeholder="레포 검색..." oninput="filterRepoList(this.value)">
+                <input type="text" id="repoSearchInput" placeholder="Search repositories..." oninput="filterRepoList(this.value)">
               </div>
               <div class="repo-list-container" id="repoListContainer">
                 <div class="repo-list-placeholder" id="repoListPlaceholder">
                   <i class="fa-brands fa-github"></i>
-                  <p>로그인 후 내 레포지토리를<br>불러올 수 있습니다</p>
+                  <p>Sign in to load your<br>repositories</p>
                   <button class="btn-api btn-api-accent" onclick="loadMyGithubRepos()">
-                    <i class="fa-solid fa-cloud-arrow-down"></i> 레포 불러오기
+                    <i class="fa-solid fa-cloud-arrow-down"></i> Load Repositories
                   </button>
                 </div>
                 <div class="repo-list" id="repoList" style="display:none;"></div>
@@ -378,7 +390,7 @@
                       <div class="repo-url-input-group">
                         <input type="text" id="newPipelineRepo" placeholder="https://github.com/user/repo.git" value="https://github.com/user/repo.git" oninput="handleRepoUrlInput(this.value)" onchange="handleRepoUrlInput(this.value)">
                         <span class="repo-source-badge" id="repoSourceBadge" style="display:none;">
-                          <i class="fa-brands fa-github"></i> 내 레포
+                          <i class="fa-brands fa-github"></i> My Repo
                         </span>
                       </div>
                     </div>
@@ -401,19 +413,63 @@
                   <div class="form-row two-col">
                     <div class="form-field">
                       <label>Transfer Strategy</label>
-                      <select id="newPipelineTransfer">
+                      <select id="newPipelineTransfer" onchange="handleTransferStrategyChange(this.value)">
                         <option value="LOCAL">Local</option>
-                        <option value="NETWORK">Network</option>
+                        <option value="NETWORK">Network (SFTP / SCP)</option>
                         <option value="BLUETOOTH_P2P">Bluetooth P2P</option>
                       </select>
                     </div>
-                    <div class="form-field">
+                    <div class="form-field" id="localPathField">
                       <label>Local Destination Path</label>
                       <div class="path-selector">
                         <input type="text" id="customLocalPath" placeholder="Select a destination folder" readonly>
                         <button type="button" class="btn-icon path-browse-btn" onclick="pickLocalDestination()" title="Browse folder">
                           <i class="fa-solid fa-folder-open"></i>
                         </button>
+                      </div>
+                    </div>
+                    <div class="form-field" id="p2pDeviceField" style="display:none;">
+                      <label>Target Bluetooth Device</label>
+                      <div class="path-selector">
+                        <input type="text" id="targetP2pDeviceId" placeholder="e.g. BT-DEV-9812 (Select from map)">
+                        <button type="button" class="btn-icon" onclick="openDeviceDiscoveryModal()" title="Scan nearby devices">
+                          <i class="fa-solid fa-satellite-dish"></i> Scan
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- SSH / Network Transfer Configuration (Slides in for Network strategy) -->
+                  <div class="ssh-config-panel" id="sshConfigPanel" style="display:none;">
+                    <div class="ssh-panel-header">
+                      <i class="fa-solid fa-server"></i>
+                      <span>Remote Server SSH / SFTP Configuration</span>
+                      <button type="button" class="btn-small btn-api" onclick="openDeviceDiscoveryModal()" style="margin-left:auto;">
+                        <i class="fa-solid fa-network-wired"></i> Pick Node from Mindmap
+                      </button>
+                    </div>
+                    <div class="form-row three-col" style="margin-bottom:0.75rem;">
+                      <div class="form-field">
+                        <label>Host / IP Address</label>
+                        <input type="text" id="sshHost" placeholder="e.g. 192.168.0.100">
+                      </div>
+                      <div class="form-field" style="max-width:100px;">
+                        <label>Port</label>
+                        <input type="number" id="sshPort" placeholder="22" value="22">
+                      </div>
+                      <div class="form-field">
+                        <label>Username</label>
+                        <input type="text" id="sshUser" placeholder="e.g. root or deploy">
+                      </div>
+                    </div>
+                    <div class="form-row two-col">
+                      <div class="form-field">
+                        <label>Password (or SSH Key)</label>
+                        <input type="password" id="sshPassword" placeholder="••••••••">
+                      </div>
+                      <div class="form-field">
+                        <label>Remote Absolute Path</label>
+                        <input type="text" id="sshRemotePath" placeholder="e.g. /var/www/deploy/ or ~/artifacts/">
                       </div>
                     </div>
                   </div>
@@ -575,7 +631,7 @@
       </div>
 
       <div class="auth-actions">
-        <button class="btn-github-login" onclick="redirectToGithubOAuth()">
+        <button class="btn-github-login" id="mainGithubLoginBtn" onclick="redirectToGithubOAuth()">
           <i class="fa-brands fa-github"></i> Sign in with GitHub OAuth
         </button>
       </div>
@@ -613,16 +669,16 @@
           <span class="stat-value tier-badge" id="modalTier">Freemium</span>
         </div>
         <div class="profile-stat-row">
-          <span class="stat-label"><i class="fa-solid fa-coins"></i> Build Credits</span>
-          <span class="stat-value" id="modalCredits">300</span>
+          <span class="stat-label"><i class="fa-solid fa-coins"></i> Build Tokens</span>
+          <span class="stat-value" id="modalCredits">25 / 25</span>
         </div>
       </div>
       <div class="profile-modal-footer">
-        <button class="btn-api" onclick="toggleTier(); closeGithubProfileModal();">
-          <i class="fa-solid fa-repeat"></i> Toggle Tier (Pro / Free)
+        <button class="btn-api btn-api-accent" onclick="closeGithubProfileModal(); openPricingModal();">
+          <i class="fa-solid fa-crown"></i> Upgrade / Manage Subscription
         </button>
-        <button class="btn-api btn-api-accent" onclick="redirectToGithubOAuth()">
-          <i class="fa-brands fa-github"></i> Re-authenticate GitHub
+        <button class="btn-api" onclick="redirectToGithubOAuth('select_account')">
+          <i class="fa-brands fa-github"></i> Switch GitHub Account
         </button>
         <button class="btn-api btn-api-danger" onclick="executeLogout()">
           <i class="fa-solid fa-right-from-bracket"></i> Logout
@@ -657,6 +713,135 @@
         </div>
         <button class="btn-candidates-confirm" id="confirmArtifactBtn" onclick="confirmArtifactSelection()">
           <i class="fa-solid fa-check"></i> Confirm Selection
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════ PRICING & TIER UPGRADE MODAL ════════════════ -->
+  <div class="modal-overlay" id="pricingModal" style="display:none;" onclick="if(event.target===this) closePricingModal()">
+    <div class="modal-card pricing-modal-card">
+      <button class="modal-close-btn" onclick="closePricingModal()"><i class="fa-solid fa-xmark"></i></button>
+      <div class="pricing-modal-header">
+        <h2><i class="fa-solid fa-gem"></i> Select Subscription Plan</h2>
+        <p>Unlock P2P transfer, network builds, and AI compilation auto-fixes.</p>
+      </div>
+      <div class="pricing-plans-grid">
+        <!-- Freemium -->
+        <div class="pricing-card" id="planCardFreemium">
+          <div class="plan-header">
+            <span class="plan-badge">FREE</span>
+            <h3>Freemium</h3>
+            <div class="plan-price">25 <span>tokens / mo</span></div>
+          </div>
+          <ul class="plan-features">
+            <li><i class="fa-solid fa-check"></i> 25 Monthly Tokens</li>
+            <li><i class="fa-solid fa-check"></i> Local Download Only</li>
+            <li class="disabled"><i class="fa-solid fa-xmark"></i> Bluetooth P2P Transfer</li>
+            <li class="disabled"><i class="fa-solid fa-xmark"></i> Network Transfer</li>
+            <li class="disabled"><i class="fa-solid fa-xmark"></i> AI Error Diagnosis</li>
+          </ul>
+          <button class="btn-plan" id="btnSelectFreemium" onclick="selectTierPlan('Freemium')">Current Plan</button>
+        </div>
+
+        <!-- Pro -->
+        <div class="pricing-card pro-card" id="planCardPro">
+          <div class="plan-header">
+            <span class="plan-badge pro-badge">POPULAR</span>
+            <h3>Pro</h3>
+            <div class="plan-price">100 <span>tokens / mo</span></div>
+          </div>
+          <ul class="plan-features">
+            <li><i class="fa-solid fa-check"></i> 100 Monthly Tokens</li>
+            <li><i class="fa-solid fa-check"></i> Local Download</li>
+            <li><i class="fa-solid fa-check"></i> <strong>Bluetooth P2P Transfer</strong></li>
+            <li><i class="fa-solid fa-check"></i> <strong>Network Transfer</strong></li>
+            <li class="disabled"><i class="fa-solid fa-xmark"></i> AI Error Diagnosis</li>
+          </ul>
+          <button class="btn-plan btn-plan-pro" id="btnSelectPro" onclick="selectTierPlan('Pro')">Upgrade to Pro</button>
+        </div>
+
+        <!-- Ultimate Pro -->
+        <div class="pricing-card ultra-card" id="planCardUltimatePro">
+          <div class="plan-header">
+            <span class="plan-badge ultra-badge"><i class="fa-solid fa-wand-magic-sparkles"></i> ULTIMATE</span>
+            <h3>Ultimate Pro</h3>
+            <div class="plan-price">300 <span>tokens / mo</span></div>
+          </div>
+          <ul class="plan-features">
+            <li><i class="fa-solid fa-check"></i> 300 Monthly Tokens</li>
+            <li><i class="fa-solid fa-check"></i> Local + P2P + Network Transfer</li>
+            <li><i class="fa-solid fa-check"></i> <strong>Built-in AI Auto-Diagnosis</strong></li>
+            <li><i class="fa-solid fa-check"></i> <strong>Instant Code Fix Generator</strong></li>
+            <li><i class="fa-solid fa-check"></i> High Priority Runner</li>
+          </ul>
+          <button class="btn-plan btn-plan-ultra" id="btnSelectUltimatePro" onclick="selectTierPlan('UltimatePro')">Upgrade to Ultimate Pro</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════ DEVICE DISCOVERY MODAL (Mindmap Popup) ════════════════ -->
+  <div class="modal-overlay" id="deviceDiscoveryModal" style="display:none;" onclick="if(event.target===this) closeDeviceDiscoveryModal()">
+    <div class="modal-card discovery-modal-card">
+      <button class="modal-close-btn" onclick="closeDeviceDiscoveryModal()"><i class="fa-solid fa-xmark"></i></button>
+      <div class="discovery-modal-header">
+        <h2><i class="fa-solid fa-network-wired"></i> Select Target Device from Mindmap</h2>
+        <p>Pick a nearby node to automatically configure IP / Device ID for deployment.</p>
+      </div>
+      <div class="discovery-modal-body">
+        <div class="mindmap-toolbar" style="margin-bottom:0.75rem; gap:0.75rem; align-items:center;">
+            <div class="scan-type-tabs" id="modalScanTypeTabs">
+              <button class="scan-tab active" id="modalTabAll"       onclick="setScanFilter('modal','ALL')">
+                <i class="fa-solid fa-globe"></i> All
+              </button>
+              <button class="scan-tab" id="modalTabBluetooth" onclick="setScanFilter('modal','BLUETOOTH')">
+                <i class="fa-brands fa-bluetooth-b"></i> Bluetooth
+              </button>
+              <button class="scan-tab" id="modalTabNetwork"   onclick="setScanFilter('modal','NETWORK')">
+                <i class="fa-solid fa-network-wired"></i> Network
+              </button>
+            </div>
+            <button class="btn-api" style="margin-left:auto;" onclick="triggerModalDeviceScan()">
+              <i class="fa-solid fa-arrows-spin"></i> Scan Nearby
+            </button>
+          </div>
+        <div class="modal-canvas-container" style="height:400px; position:relative;">
+          <svg id="modalMindmapCanvas" class="mindmap-canvas" style="width:100%; height:400px; display:block;"></svg>
+          <div class="radar-scanner" id="modalRadarScanner">
+            <div class="radar-line"></div>
+            <div class="radar-text">Scanning for devices...</div>
+          </div>
+          <div class="mindmap-hint">Scroll to adjust distance scale &bull; Drag background to pan</div>
+        </div>
+      </div>
+  <!-- ════════════════ CUSTOM APP TOAST CONTAINER ════════════════ -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- ════════════════ CUSTOM ERROR & TIER FEEDBACK MODAL ════════════════ -->
+  <div class="modal-overlay" id="feedbackErrorModal" style="display:none;" onclick="if(event.target===this) closeFeedbackErrorModal()">
+    <div class="modal-card feedback-modal-card">
+      <button class="modal-close-btn" onclick="closeFeedbackErrorModal()"><i class="fa-solid fa-xmark"></i></button>
+      <div class="feedback-modal-header" id="feedbackModalHeader">
+        <div class="feedback-icon-wrap" id="feedbackModalIcon">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <div>
+          <h3 id="feedbackModalTitle">Notice & Feedback</h3>
+          <p id="feedbackModalSubtitle">Action required or request failure details</p>
+        </div>
+      </div>
+      <div class="feedback-modal-body">
+        <div class="feedback-message-box" id="feedbackModalMessage">
+          Detailed error message will appear here.
+        </div>
+      </div>
+      <div class="feedback-modal-footer">
+        <button class="btn-api btn-api-accent" id="feedbackModalUpgradeBtn" style="display:none;" onclick="closeFeedbackErrorModal(); openPricingModal();">
+          <i class="fa-solid fa-crown"></i> Upgrade Plan Now
+        </button>
+        <button class="btn-api" onclick="closeFeedbackErrorModal()">
+          Dismiss
         </button>
       </div>
     </div>

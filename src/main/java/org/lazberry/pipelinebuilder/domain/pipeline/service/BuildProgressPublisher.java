@@ -40,4 +40,20 @@ public class BuildProgressPublisher {
 		String destination = "/topic/pipeline/" + pipelineId + "/candidates";
 		messagingTemplate.convertAndSend(destination, msg);
 	}
+
+	/**
+	 * Reports a transfer-stage error to the frontend Split View.
+	 * Topic: /topic/pipeline/{id}/error  (same as BuildErrorSplitViewDto channel)
+	 */
+	public void publishTransferError(Long pipelineId, String stepName, String errorMessage) {
+		var errorPayload = java.util.Map.of(
+				"pipelineId", pipelineId,
+				"failedStep", stepName,
+				"fullTerminalLog", errorMessage,
+				"isTransferError", true,
+				"fallbackDownloadUrl", "/api/v1/pipelines/" + pipelineId + "/artifacts/download"
+		);
+		String destination = "/topic/pipeline/" + pipelineId + "/error";
+		messagingTemplate.convertAndSend(destination, errorPayload);
+	}
 }

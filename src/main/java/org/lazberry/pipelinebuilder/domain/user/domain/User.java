@@ -47,7 +47,13 @@ public class User {
 		this.avatarUrl = avatarUrl;
 		this.role = role == null ? Role.USER : role;
 		this.tier = tier == null ? Tier.Freemium : tier;
-		this.buildCredits = buildCredits == null ? 300L : buildCredits;
+		this.buildCredits = buildCredits == null ? getDefaultCreditsForTier(this.tier) : buildCredits;
+	}
+
+	public static long getDefaultCreditsForTier(Tier tier) {
+		if (tier == Tier.Pro) return 100L;
+		if (tier == Tier.UltimatePro) return 300L;
+		return 25L;
 	}
 
 	public void updateUserProfile(@NotNull String name, @NotNull String email, @NotNull String avatarUrl) {
@@ -59,5 +65,27 @@ public class User {
 	public void upgradeToPro(@NotNull LocalDateTime expiration) {
 		this.tier = Tier.Pro;
 		this.proExpiredAt = expiration;
+		this.buildCredits = 100L;
+	}
+
+	public void updateTier(@NotNull Tier tier) {
+		this.tier = tier;
+		this.buildCredits = getDefaultCreditsForTier(tier);
+		if (tier != Tier.Freemium) {
+			this.proExpiredAt = LocalDateTime.now().plusDays(30);
+		} else {
+			this.proExpiredAt = null;
+		}
+	}
+
+	public boolean canUseTransferStrategy(@NotNull TransferStrategy strategy) {
+		if (strategy == TransferStrategy.LOCAL) return true;
+		return this.tier == Tier.Pro || this.tier == Tier.UltimatePro;
+	}
+
+	public void consumeBuildCredit() {
+		if (this.buildCredits != null && this.buildCredits > 0) {
+			this.buildCredits--;
+		}
 	}
 }

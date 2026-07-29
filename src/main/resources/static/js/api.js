@@ -29,6 +29,23 @@ async function sendRequest(url, method, body = null) {
     const box = document.getElementById('jsonResponseBox');
     if (box) box.textContent = typeof data === 'object' ? JSON.stringify(data, null, 2) : data;
 
+    if (!ok) {
+      let errorMsg = 'An error occurred while processing your request.';
+      if (typeof data === 'object' && data !== null) {
+        errorMsg = data.message || data.error || errorMsg;
+      } else if (typeof data === 'string' && data.length > 0) {
+        errorMsg = data;
+      }
+      const isTierLock = errorMsg.includes('🔒') || errorMsg.toLowerCase().includes('tier') || errorMsg.toLowerCase().includes('locked');
+      if (typeof showCustomErrorModal === 'function') {
+        showCustomErrorModal(
+          isTierLock ? '🔒 Tier Restriction & Feature Lock' : `Request Failed (HTTP ${response.status})`,
+          errorMsg,
+          isTierLock
+        );
+      }
+    }
+
     return { ok, status: response.status, data };
   } catch (err) {
     const elapsed = Math.round(performance.now() - startTime);
@@ -43,6 +60,10 @@ async function sendRequest(url, method, body = null) {
 
     const box = document.getElementById('jsonResponseBox');
     if (box) box.textContent = `Network error: ${err.message}`;
+
+    if (typeof showToastNotification === 'function') {
+      showToastNotification(`Network connection failed: ${err.message}`, 'error', 'Network Error');
+    }
 
     return null;
   }
@@ -61,13 +82,28 @@ async function executeCreatePipeline() {
 
   const localMovePath = document.getElementById('customLocalPath')?.value?.trim() || '';
 
+  // SSH / Network fields (Pro Tier)
+  const sshHost       = document.getElementById('sshHost')?.value?.trim() || '';
+  const sshPort       = parseInt(document.getElementById('sshPort')?.value || '22', 10);
+  const sshUser       = document.getElementById('sshUser')?.value?.trim() || '';
+  const sshPassword   = document.getElementById('sshPassword')?.value || '';
+  const sshRemotePath = document.getElementById('sshRemotePath')?.value?.trim() || '';
+  const p2pDeviceId   = document.getElementById('targetP2pDeviceId')?.value?.trim() || '';
+
   if (transferStrategy === 'LOCAL' && !localMovePath) {
-    alert('Select a local destination folder before creating a LOCAL pipeline.');
+    if (typeof showCustomErrorModal === 'function') {
+      showCustomErrorModal('Local Destination Path Required', 'Select a local destination folder before creating a LOCAL pipeline.');
+    } else {
+      showToastNotification('Select a local destination folder before creating a LOCAL pipeline.', 'warning');
+    }
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-hammer"></i> Create Pipeline & Open Dashboard'; }
     return;
   }
 
-  const payload = { name, repositoryUrl, branch, buildToolType, transferStrategy, localMovePath };
+  const payload = {
+    name, repositoryUrl, branch, buildToolType, transferStrategy, localMovePath,
+    sshHost, sshPort, sshUser, sshPassword, sshRemotePath, p2pDeviceId
+  };
 
   const result = await sendRequest('/api/v1/pipelines', 'POST', payload);
 
@@ -93,6 +129,9 @@ async function executeCreatePipeline() {
     }
 
     appendLog('PIPELINE', `✓ Pipeline created — ID: ${newId}. Loading dashboard…`, 0, false);
+    if (typeof showToastNotification === 'function') {
+      showToastNotification(`Pipeline "${name}" created successfully!`, 'success', 'Pipeline Created');
+    }
 
     if (typeof loadRecentPipelines === 'function') {
       loadRecentPipelines();
@@ -106,7 +145,6 @@ async function executeCreatePipeline() {
     if (statusBadge) { statusBadge.textContent = 'ERROR'; statusBadge.className = 'status-pill error'; }
     if (responseBox) responseBox.textContent = result?.data ? JSON.stringify(result.data, null, 2) : 'No response';
 
-    alert(`Pipeline creation failed: ${errorMsg}`);
     appendLog('PIPELINE', `✗ Pipeline creation failed — ${errorMsg}`, 0, true);
   }
 
@@ -181,6 +219,7 @@ async function fetchGithubDefaultBranch(repoUrl) {
 function executeLogout() {
   localStorage.removeItem('pipelinebuilder_github_user');
   sessionStorage.removeItem('session_authenticated');
+  sessionStorage.setItem('just_logged_out', 'true');
   const host = document.getElementById('wsHostInput')?.value.trim() || '';
   window.location.href = `${host}/logout`;
 }
@@ -250,7 +289,7 @@ async function loadMyGithubRepos() {
   if (placeholder) placeholder.style.display = 'none';
   if (repoListEl) {
     repoListEl.style.display = 'flex';
-    repoListEl.innerHTML = '<div class="repo-loading"><i class="fa-solid fa-spinner fa-spin"></i><span>레포지토리 불러오는 중...</span></div>';
+    repoListEl.innerHTML = '<div class="repo-loading"><i class="fa-solid fa-spinner fa-spin"></i><span>Loading repositories...</span></div>';
   }
 
   const result = await sendRequest('/api/v1/pipelines/github/my-repos', 'GET');
@@ -266,10 +305,10 @@ async function loadMyGithubRepos() {
       allMyRepos = repos;
       renderRepoList(repos);
     } catch (e) {
-      showRepoError('레포지토리 파싱 실패');
+      showRepoError('Failed to parse repositories');
     }
   } else {
-    const msg = result?.data?.message || '인증 후 사용 가능합니다';
+    const msg = result?.data?.message || 'Sign in to fetch your repositories';
     showRepoError(msg);
   }
 }
@@ -284,7 +323,7 @@ function renderRepoList(repos) {
     repoListEl.style.display = 'none';
     if (placeholder) {
       placeholder.style.display = 'flex';
-      placeholder.querySelector('p').textContent = '레포지토리가 없습니다';
+      placeholder.querySelector('p').textContent = 'No repositories found';
     }
     return;
   }
@@ -350,7 +389,7 @@ function selectMyRepo(cloneUrl, repoName, defaultBranch) {
     }
   });
 
-  appendLog('SYSTEM', `내 레포 선택됨: ${repoName} (${cloneUrl})`, 0, false);
+  appendLog('SYSTEM', `Repository selected: ${repoName} (${cloneUrl})`, 0, false);
 }
 
 function filterRepoList(query) {
@@ -360,4 +399,26 @@ function filterRepoList(query) {
         (r.description || '').toLowerCase().includes(query.toLowerCase()))
     : allMyRepos;
   renderRepoList(filtered);
+}
+
+async function updateUserTierApi(tier) {
+  const host = document.getElementById('wsHostInput').value.trim();
+  const fullUrl = `${host}/api/v1/users/tier?tier=${tier}`;
+  try {
+    const res = await fetch(fullUrl, { method: 'PATCH' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return data;
+  } catch (err) {
+    console.error('Failed to update user tier:', err);
+    return null;
+  }
+}
+
+async function scanNearbyDevices() {
+  const result = await sendRequest('/api/v1/devices/scan', 'GET');
+  if (result && result.ok && Array.isArray(result.data)) {
+    return result.data;
+  }
+  return [];
 }

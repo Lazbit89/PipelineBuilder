@@ -23,6 +23,15 @@ public class PipelineService {
             throw new IllegalArgumentException("Pipeline with the name '" + dto.getName() + "' already exists!");
         }
 
+        if (user != null) {
+            if (user.getBuildCredits() != null && user.getBuildCredits() <= 0) {
+                throw new IllegalStateException("Insufficient monthly tokens! Upgrade your plan for more build tokens.");
+            }
+            if (!user.canUseTransferStrategy(dto.getTransferStrategy())) {
+                throw new IllegalStateException("🔒 " + dto.getTransferStrategy() + " transfer is locked for your current tier (" + user.getTier() + "). Upgrade to Pro!");
+            }
+        }
+
         Pipeline pipeline = Pipeline.builder()
                 .name(dto.getName())
                 .repositoryUrl(dto.getRepositoryUrl())
@@ -30,6 +39,12 @@ public class PipelineService {
                 .buildToolType(dto.getBuildToolType())
                 .transferStrategy(dto.getTransferStrategy())
                 .localMovePath(dto.getLocalMovePath())
+                .sshHost(dto.getSshHost())
+                .sshPort(dto.getSshPort())
+                .sshUser(dto.getSshUser())
+                .sshPassword(dto.getSshPassword())
+                .sshRemotePath(dto.getSshRemotePath())
+                .p2pDeviceId(dto.getP2pDeviceId())
                 .user(user)
                 .build();
 
@@ -42,9 +57,18 @@ public class PipelineService {
         return savedPipeline;
     }
 
+    @Transactional
     public void runPipeline(Long pipelineId) {
         Pipeline pipeline = pipelineRepository.findById(pipelineId)
                 .orElseThrow(() -> new IllegalArgumentException("Pipeline not found with ID: " + pipelineId));
+        
+        if (pipeline.getUser() != null) {
+            if (pipeline.getUser().getBuildCredits() != null && pipeline.getUser().getBuildCredits() <= 0) {
+                throw new IllegalStateException("Insufficient monthly tokens! Upgrade your plan to get more build tokens.");
+            }
+            pipeline.getUser().consumeBuildCredit();
+        }
+
         new Thread(() -> buildExecutorService.executePipeline(pipeline)).start();
     }
 
@@ -112,5 +136,21 @@ public class PipelineService {
             // Fallback default
         }
         return "main";
+    }
+
+    public String getReadme(Long pipelineId) {
+        java.io.File workingDir = new java.io.File(System.getProperty("java.io.tmpdir"), "pipeline_workspace_" + pipelineId);
+        if (!workingDir.exists()) {
+            return null;
+        }
+        java.io.File[] files = workingDir.listFiles((dir, name) -> name.equalsIgnoreCase("README.md"));
+        if (files == null || files.length == 0) {
+            return null;
+        }
+        try {
+            return java.nio.file.Files.readString(files[0].toPath(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            return null;
+        }
     }
 }

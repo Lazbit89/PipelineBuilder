@@ -38,6 +38,8 @@ dependencies {
     testCompileOnly("org.projectlombok:lombok")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testAnnotationProcessor("org.projectlombok:lombok")
+    // JSch for SFTP/SSH artifact transfer (Pro Tier)
+    implementation("com.github.mwiede:jsch:0.2.21")
 }
 
 tasks.withType<Test> {

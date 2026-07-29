@@ -16,4 +16,14 @@ public class PipelineCreateRequestDto {
     private BuildToolType buildToolType;
     private TransferStrategy transferStrategy;
     private String localMovePath;
+
+    // SSH / Network Transfer Config (Pro Tier)
+    private String sshHost;
+    private Integer sshPort;
+    private String sshUser;
+    private String sshPassword;
+    private String sshRemotePath;
+
+    // Bluetooth P2P (Pro Tier)
+    private String p2pDeviceId;
 }

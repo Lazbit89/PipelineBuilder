@@ -53,6 +53,27 @@ public class Pipeline {
 
 	private Long selectedBuildNodeId;
 
+	// ── SSH / SFTP Transfer Config (Pro Tier) ──
+	@Column(name = "ssh_host")
+	private String sshHost;
+
+	@Column(name = "ssh_port")
+	private Integer sshPort;
+
+	@Column(name = "ssh_user")
+	private String sshUser;
+
+	@Column(name = "ssh_password")
+	private String sshPassword;
+
+	/** Absolute remote path on target server, e.g. /var/deploy/ */
+	@Column(name = "ssh_remote_path")
+	private String sshRemotePath;
+
+	/** P2P target device identifier (Bluetooth P2P transfers) */
+	@Column(name = "p2p_device_id")
+	private String p2pDeviceId;
+
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "user_id", nullable = false)
 	private @NotNull User user;
@@ -69,6 +90,12 @@ public class Pipeline {
 	                TransferStrategy transferStrategy,
 	                String localMovePath,
 	                Long selectedBuildNodeId,
+	                String sshHost,
+	                Integer sshPort,
+	                String sshUser,
+	                String sshPassword,
+	                String sshRemotePath,
+	                String p2pDeviceId,
 	                User user) {
 		this.name = name;
 		this.repositoryUrl = repositoryUrl;
@@ -78,6 +105,12 @@ public class Pipeline {
 		this.transferStrategy = transferStrategy;
 		this.localMovePath = localMovePath;
 		this.selectedBuildNodeId = selectedBuildNodeId;
+		this.sshHost = sshHost;
+		this.sshPort = (sshPort != null) ? sshPort : 22;
+		this.sshUser = sshUser;
+		this.sshPassword = sshPassword;
+		this.sshRemotePath = sshRemotePath;
+		this.p2pDeviceId = p2pDeviceId;
 		this.user = user;
 		this.createdAt = LocalDateTime.now();
 	}
@@ -88,5 +121,17 @@ public class Pipeline {
 
 	public void updateSelectedArtifact(String artifactName) {
 		this.selectedArtifactName = artifactName;
+	}
+
+	public void updateSshConfig(String host, Integer port, String user, String password, String remotePath) {
+		this.sshHost = host;
+		this.sshPort = (port != null) ? port : 22;
+		this.sshUser = user;
+		this.sshPassword = password;
+		this.sshRemotePath = remotePath;
+	}
+
+	public void updateP2pDeviceId(String deviceId) {
+		this.p2pDeviceId = deviceId;
 	}
 }

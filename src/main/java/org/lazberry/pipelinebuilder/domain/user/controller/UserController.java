@@ -27,4 +27,21 @@ public class UserController {
 
 		return ApiResponse.success("User Info successfully found.", UserResponseDto.from(user));
 	}
+
+	@org.springframework.web.bind.annotation.PatchMapping("/tier")
+	@org.springframework.transaction.annotation.Transactional
+	public ApiResponse<UserResponseDto> updateTier(@AuthenticationPrincipal OAuth2User oAuth2User,
+	                                               @org.springframework.web.bind.annotation.RequestParam org.lazberry.pipelinebuilder.domain.user.access.Tier tier) {
+		if (oAuth2User == null) return ApiResponse.error("Unverified User.");
+
+		Long githubId = ((Number) oAuth2User.getAttributes().get("id")).longValue();
+
+		var user = userRepository.findByGithubId(githubId)
+				.orElseThrow(() -> new IllegalArgumentException("Target user is not found!"));
+
+		user.updateTier(tier);
+		userRepository.save(user);
+
+		return ApiResponse.success("Tier updated to " + tier.name() + " successfully.", UserResponseDto.from(user));
+	}
 }

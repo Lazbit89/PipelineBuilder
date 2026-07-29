@@ -35,10 +35,6 @@ public class PipelineController {
     private final org.lazberry.pipelinebuilder.domain.pipeline.service.LocalBuildExecutorService buildExecutorService;
     private final OAuth2AuthorizedClientService authorizedClientService;
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<@NotNull ApiResponse<Void>> handleIllegalArgument(IllegalArgumentException e) {
-        return ResponseEntity.badRequest().body(ApiResponse.error(e.getMessage()));
-    }
 
     @GetMapping
     public ApiResponse<java.util.List<java.util.Map<String, Object>>> getAllPipelines() {
@@ -181,5 +177,14 @@ public class PipelineController {
     public ApiResponse<String> deletePipeline(@PathVariable Long pipelineId) {
         pipelineService.deletePipeline(pipelineId);
         return ApiResponse.success("Pipeline deleted successfully.", null);
+    }
+
+    @GetMapping("/{pipelineId}/readme")
+    public ApiResponse<String> getReadme(@PathVariable Long pipelineId) {
+        String readme = pipelineService.getReadme(pipelineId);
+        if (readme == null) {
+            return ApiResponse.error("README.md not found.");
+        }
+        return ApiResponse.success("README.md retrieved successfully.", readme);
     }
 }
