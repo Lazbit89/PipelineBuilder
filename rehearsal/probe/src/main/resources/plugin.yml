@@ -1,0 +1,4 @@
+name: RehearsalProbe
+version: '1'
+main: org.lazberry.rehearsal.probe.Probe
+api-version: '1.21'
