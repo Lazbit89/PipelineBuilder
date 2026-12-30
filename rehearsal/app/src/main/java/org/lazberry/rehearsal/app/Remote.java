@@ -1,0 +1,76 @@
+package org.lazberry.rehearsal.app;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.function.Consumer;
+
+/** The server's computer, reached with the ssh program and the keys the user already has. */
+final class Remote {
+	private final Settings settings;
+
+	Remote(Settings settings) { this.settings = settings; }
+
+	/** Runs a bash script in the rehearsal folder. */
+	Process start(String script) throws IOException {
+		Process process = ssh("bash -s");
+		// Closing the input is what ends the script. Everything in it has to be a constant or a checked name.
+		try (var input = process.getOutputStream()) {
+			input.write(("cd " + settings.folder() + " || exit 97\n" + script + "\n").getBytes(StandardCharsets.UTF_8));
+		} catch (IOException e) {
+			// ssh is already gone; its output says why.
+		}
+		return process;
+	}
+
+	/** @return the exit code */
+	int run(String script, Consumer<String> line) throws IOException, InterruptedException {
+		Process process = start(script);
+		read(process, line);
+		return process.waitFor();
+	}
+
+	String output(String script) throws IOException, InterruptedException {
+		var text = new StringBuilder();
+		int code = run(script, line -> text.append(line).append('\n'));
+		if (code != 0) throw new IOException(problem(code, text.toString()));
+		return text.toString();
+	}
+
+	void upload(Path file, String target) throws IOException, InterruptedException {
+		Process process = ssh("cat > " + settings.folder() + "/" + target);
+		String message;
+		try (InputStream in = Files.newInputStream(file); var out = process.getOutputStream()) {
+			in.transferTo(out);
+		} catch (IOException e) {
+			// ssh is already gone; its output says why.
+		}
+		message = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+		int code = process.waitFor();
+		if (code != 0) throw new IOException(problem(code, message));
+	}
+
+	static void read(Process process, Consumer<String> line) throws IOException {
+		try (var reader = new BufferedReader(process.inputReader(StandardCharsets.UTF_8))) {
+			for (String text; (text = reader.readLine()) != null; ) line.accept(text);
+		}
+	}
+
+	String problem(int code, String output) {
+		return switch (code) {
+			case 255 -> "서버컴(" + settings.ssh() + ")에 연결하지 못했습니다. 켜져 있는지 확인하세요.\n" + output.strip();
+			case 97 -> "서버컴에 리허설 폴더가 없습니다: " + settings.folder();
+			default -> "서버컴에서 명령이 실패했습니다 (" + code + ").\n" + output.strip();
+		};
+	}
+
+	private Process ssh(String command) throws IOException {
+		return new ProcessBuilder(List.of("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+				"-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", settings.ssh(), command)).redirectErrorStream(true).start();
+	}
+}

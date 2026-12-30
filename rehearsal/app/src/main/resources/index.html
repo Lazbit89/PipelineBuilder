@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>배포 리허설</title><link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--bg:#14181a;--side:#101315;--panel:#1a1f22;--line:#2c3438;--text:#e6ebec;--dim:#a0acb0;--accent:#7cc4e8;--ok:#74cf9a;--bad:#ff8379;--warn:#e6bd5a;--sel:#222b30;--mono:Consolas,"D2Coding",monospace}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100vh;display:grid;grid-template:1fr/220px minmax(0,1fr);background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI Variable Text","Segoe UI","Malgun Gothic",sans-serif;word-break:keep-all}
+::selection{background:#2f5c72}*{scrollbar-color:#46535a transparent;scrollbar-width:thin}
+button,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}h3{font-size:13px;font-weight:600;color:var(--dim)}
+nav{background:var(--side);border-right:1px solid var(--line);padding:20px 12px;overflow:auto}
+nav h3{padding:0 10px 6px}nav ul{margin-bottom:28px}
+nav button{width:100%;display:flex;gap:10px;align-items:center;padding:8px 10px;border:0;border-radius:6px;background:none;text-align:left}
+nav button:hover{background:var(--panel)}nav button[aria-current=true]{background:var(--sel)}nav small{margin-left:auto;color:var(--dim);font-size:12px}
+svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.unknown{color:var(--dim)}
+main{display:grid;grid-template-rows:auto 1fr;min-width:0;min-height:0}
+header{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;padding:18px 24px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;font-weight:600}header p{color:var(--dim);font-size:13px}header form{margin-left:auto;display:flex;gap:10px;align-items:center}
+.pick{height:36px;padding:0 14px;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--panel);border:1px solid #435057;border-radius:6px}
+.go{height:36px;padding:0 18px;border:0;border-radius:6px;background:var(--accent);color:#0c1a21;font-weight:600}.go:hover{background:#9bd3ef}.go:active{background:#66b3da}.pick:hover{border-color:#6b7b83}.go:disabled,.pick:disabled{opacity:.5;cursor:default}
+.work{display:grid;grid-template-columns:200px minmax(0,1fr);min-height:0}
+.steps{padding:24px 12px 24px 24px;border-right:1px solid var(--line);overflow:auto}
+.steps li{position:relative;display:flex;gap:12px;padding-bottom:26px;color:var(--dim)}
+.steps li:not(:last-child)::before{content:"";position:absolute;left:12px;top:26px;bottom:0;width:2px;background:var(--line)}
+.steps li.done:not(:last-child)::before{background:var(--ok)}
+.steps i{width:26px;height:26px;flex:none;border:2px solid #46535a;border-radius:50%;display:grid;place-items:center;transition:border-color .2s,background .2s}
+.steps svg{display:none;width:14px;height:14px}.steps .done{color:var(--text)}.steps .done i{border-color:var(--ok);color:var(--ok)}.steps .done .c,.steps .fail .x{display:block}
+.steps .now{color:var(--text);font-weight:600}.steps .now i{border-color:var(--accent)}.steps .now i::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.steps .fail{color:var(--bad);font-weight:600}.steps .fail i{border-color:var(--bad)}
+.view{display:grid;grid-template-rows:auto 1fr auto;min-width:0;min-height:0}
+.top{padding:22px 24px 18px}.top h2{font-size:24px;font-weight:600;line-height:1.3;display:flex;gap:10px;align-items:center}.top h2 svg{width:24px;height:24px}.top p{margin-top:4px;color:var(--dim);max-width:70ch}
+.split{display:grid;grid-template-columns:minmax(230px,34%) minmax(0,1fr);min-height:0;border-block:1px solid var(--line)}
+.list{overflow:auto;border-right:1px solid var(--line);padding:8px}.list li{padding:5px 10px}.list button{display:block;width:100%;padding:8px 10px;border:0;border-radius:6px;background:none;text-align:left}
+.list button:hover{background:var(--panel)}.list button[aria-pressed=true]{background:var(--sel)}.list small{display:block;color:var(--dim);font-size:12px}
+.list button span{overflow-wrap:anywhere}.log{margin:0;overflow:auto;padding:14px 18px;background:var(--side);font:12.5px/1.65 var(--mono);color:#c3cdd0;white-space:pre;tab-size:2}
+.log .hit{display:block;width:max-content;min-width:calc(100% + 36px);margin:0 -18px;padding:2px 18px;background:#4a2321;color:#ffd9d5}.log .mine{color:var(--text)}
+.foot{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,1fr);gap:28px;padding:16px 24px 18px;max-height:270px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th{font-weight:400;text-align:left}th[scope=col]{color:var(--dim);font-size:12px}td,th[scope=col]:not(:first-child){text-align:right}td,th{padding:3px 0}.foot li{color:var(--dim);padding:3px 0;max-width:65ch}.foot h3{margin-bottom:4px}
+.empty{align-self:center;padding:24px 48px;max-width:62ch}.empty h2{font-size:20px;font-weight:600;margin-bottom:8px}.empty p{color:var(--dim)}
+@media(max-width:1000px){body{grid-template-columns:170px minmax(0,1fr)}.work{grid-template-columns:160px minmax(0,1fr)}.foot{grid-template-columns:1fr}}
+@media(max-height:720px){.foot{max-height:130px}.top{padding:14px 24px 12px}.steps li{padding-bottom:18px}}
+@media(max-width:720px){body{display:block;height:auto}.work,.split{display:block}.steps,.list,nav{border-right:0}.list,.log{max-height:320px}header form{margin-left:0;flex-wrap:wrap}}
+.steps .warn{color:var(--warn);font-weight:600}.steps .warn i{border-color:var(--warn)}.steps .warn .w,.steps .unknown .w{display:block}
+.empty p{white-space:pre-line}.empty .pick,.empty .go{margin-top:18px}.drop{outline:2px dashed var(--accent);outline-offset:-12px}
+</style></head><body>
+<nav aria-label="서버와 기록"><h3>서버</h3><ul><li><button id="home"><svg><rect x="2" y="2" width="12" height="5" rx="1"/><rect x="2" y="9" width="12" height="5" rx="1"/></svg><span id="server"></span></button></li></ul><h3>최근 리허설</h3><ul id="history"></ul></nav>
+<main><header><div><h1 id="title"></h1><p id="about">서버컴에 연결하는 중</p></div><form><input type="file" id="file" accept=".jar" hidden><button type="button" class="pick" id="pick">새 JAR 선택</button><button class="go" id="go" disabled>리허설 시작</button></form></header>
+<div class="work"><ol class="steps" id="steps" aria-label="진행 단계"></ol><section class="view" id="view"></section></div></main>
+<script>
+const $=q=>document.querySelector(q),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const token=location.hash.slice(1),ICON={c:'M3 8.5l3.2 3L13 4.5',x:'M4 4l8 8M12 4l-8 8',w:'M8 3v6M8 12.6v.1'},icon=k=>`<svg class="${k}" viewBox="0 0 16 16" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
+const LEVEL={PASS:['통과','ok','c','새 문제가 없습니다'],CAUTION:['주의','warn','w','확인하고 배포하세요'],DANGER:['위험','bad','x','배포하지 마세요'],UNKNOWN:['판정 불가','unknown','w','비교하지 못했습니다']};
+const TEXT={'올리기':'새 버전을 서버컴으로 보냅니다.','사전 점검':'서버가 꺼져 있는지, 메모리와 디스크가 충분한지 확인합니다.','연결 차단 시험':'복제본이 실제 DB와 외부에 연결되지 않는지 시험합니다.','서버 복제':'서버 폴더를 복사합니다.','DB 복제':'MySQL과 Redis의 임시 복사본을 만듭니다.','기존 버전 실행':'지금 쓰는 버전을 켜고 측정합니다.','새 버전 실행':'새 버전을 켜고 같은 방법으로 측정합니다.','복제본 정리':'복제본과 임시 DB를 지웁니다.'};
+let state={history:[],log:[]},shown=null,file=null,wasRunning=false,lastLog='',view='';
+
+async function call(path,options={}){const r=await fetch(path,{...options,headers:{'X-Token':token}});if(!r.ok)throw new Error(await r.text());return r}
+const names=()=>Object.keys(TEXT).slice(1).filter(s=>s!='DB 복제'||state.databases).concat('판정');
+function steps(at,end){$('#steps').innerHTML=names().map((s,i)=>{const last=s=='판정'&&end,c=last?(end[1]=='bad'?'fail':end[1]=='ok'?'done':end[1]):i<at?'done':i==at?'now':'';return `<li class="${c}"${c=='now'?' aria-current="step"':''}><i>${icon('c')+icon('x')+icon('w')}</i><span>${s}</span></li>`}).join('')}
+function when(id){const today=new Date(),d=new Date(+id.slice(0,4),id.slice(4,6)-1,+id.slice(6,8));return d.toDateString()==today.toDateString()?id.slice(9,11)+':'+id.slice(11,13):id.slice(4,6)+'.'+id.slice(6,8)}
+function empty(title,text,extra=''){$('#view').style.gridTemplateRows='1fr';$('#view').innerHTML=`<div class="empty"><h2>${esc(title)}</h2><p>${esc(text)}</p>${extra}</div>`}
+
+function chrome(){
+ $('#server').textContent=state.name;$('#title').textContent=state.name;
+ $('#about').textContent=state.problem?'연결 안 됨':state.server?`${state.server}, 플러그인 ${state.plugins}개`:'서버컴에 연결하는 중';
+ $('#home').setAttribute('aria-current',!shown);
+ $('#pick').textContent=state.running?state.file:file?file.name:'새 JAR 선택';$('#pick').disabled=state.running;
+ $('#go').disabled=state.running||!file||!state.server||!!state.problem;$('#go').textContent=state.running?'리허설 중':'리허설 시작';
+ $('#history').innerHTML=state.history.map(h=>{const l=LEVEL[h.level]||LEVEL.UNKNOWN;return `<li><button data-id="${h.id}" aria-current="${h.id==shown}" title="${esc(h.version)}"><span class="${l[1]}" style="display:flex">${icon(l[2])}</span>${l[0]}<small>${when(h.id)}</small></button></li>`}).join('')||'<li style="padding:4px 10px;color:var(--dim)">아직 없습니다</li>';
+}
+function live(){
+ const at=state.step=='올리기'?0:names().indexOf(state.step),key='live'+state.step,boot=state.step.endsWith('버전 실행');steps(at);
+ if(view!=key){view=key;lastLog='';$('#view').style.gridTemplateRows='';
+  $('#view').innerHTML=`<div class="top" aria-live="polite"><h2>${state.step=='올리기'?'새 버전 올리기':esc(state.step)}</h2><p>${TEXT[state.step]||''}</p><p id="clock"></p></div>${boot?'<div class="split"><ul class="list" tabindex="0" aria-label="켜진 플러그인"></ul><pre class="log" tabindex="0" aria-label="서버 로그"></pre></div>':'<div></div>'}<div class="foot" style="display:block"><button class="pick" id="cancel">리허설 중단</button></div>`}
+ const s=Math.max(0,Math.floor((Date.now()-state.startedAt)/1000));$('#clock').textContent=`${Math.floor(s/60)}분 ${s%60}초 지남`;
+ const text=state.log.join('\n');if(!boot||text==lastLog)return;lastLog=text;
+ const log=$('.log'),list=$('.list'),end=e=>e.scrollHeight-e.scrollTop-e.clientHeight<40,follow=[log,list].filter(end);
+ log.textContent=text;list.innerHTML=state.enabled.map(n=>`<li>${esc(n)}</li>`).join('')||'<li style="color:var(--dim)">플러그인을 불러오는 중</li>';
+ follow.forEach(e=>e.scrollTop=e.scrollHeight)}
+function home(){
+ if(state.running)return live();
+ steps(-1);const key='home'+state.problem+state.stopped+(file&&file.name);if(view==key)return;view=key;
+ if(state.problem)empty('서버컴에 연결하지 못했습니다',state.problem,'<button class="go" id="retry">다시 연결</button>');
+ else if(state.stopped)empty('리허설을 끝내지 못했습니다',state.stopped,state.needsNative&&file?'<button class="go" id="native">확인했고 계속하기</button>':'');
+ else empty(file?'리허설을 시작할 수 있습니다':'새 버전 JAR을 고르세요',`${state.name} 서버를 복제해 지금 버전과 새 버전을 차례로 켜 보고 비교합니다. 실제 서버와 DB는 바뀌지 않습니다.`)}
+
+const M=[['평균 MSPT','mspt',v=>v.toFixed(1)+' ms'],['TPS','tps',v=>v.toFixed(1)],['메모리','heapMb',v=>Math.round(v)+' MB'],['메인 스레드 CPU','mainThreadCpu',v=>v.toFixed(1)+'%'],['막힌 스레드','blockedThreads',v=>v+'개']];
+const plain=s=>s.replace(/§./g,'');
+async function open(id){shown=id;view='result';chrome();empty('결과를 불러오는 중','');
+ let d;try{d=await(await call('/result?id='+id)).json()}catch(e){if(shown==id)empty('결과를 불러오지 못했습니다',e.message);return}
+ if(shown!=id)return;
+ const l=LEVEL[d.verdict.level],R=d.verdict.reasons,problems=(d.new||d.old).problems;steps(9,l);
+ const errors=R.map(r=>{const m=/^(?:다른 곳의 )?새 에러: ([\s\S]*)$/.exec(r),p=m&&problems.find(p=>p.title==m[1]);if(!m)return{text:r,log:null};
+  const t=/^\[([\w.$]+)\] ?([\s\S]*)$/.exec(plain(m[1]));return{text:(t?t[2]:plain(m[1])).replace(/^\[LRF\] /,''),source:(r.startsWith('다른')?'다른 곳, ':'')+(t?t[1].split('.').pop():''),log:p&&plain(p.text)}});
+ const cell=(r,f,p)=>r&&r.metrics?p(r.metrics[f]):'없음',start=r=>r&&r.startupMillis?(r.startupMillis/1000).toFixed(1)+'초':'없음';
+ $('#view').style.gridTemplateRows=R.length?'':'auto minmax(0,1fr)';
+ $('#view').innerHTML=`<div class="top"><h2 class="${l[1]}">${icon(l[2])}${l[0]}: ${l[3]}</h2><p>${esc(d.plugin)} ${esc(d.oldVersion||'(없음)')} → ${esc(d.newVersion)}${R.length?`, 확인할 것 ${R.length}가지`:''}</p></div>
+ ${R.length?`<div class="split"><ul class="list" aria-label="판정 이유">${errors.map((e,i)=>`<li style="padding:0"><button data-e="${i}"><span>${esc(e.text)}</span>${e.source?`<small>${esc(e.source)}</small>`:''}</button></li>`).join('')}</ul><pre class="log" tabindex="0" aria-label="서버 로그"></pre></div>`:''}
+ <div class="foot"${R.length?'':' style="max-height:none"'}><div><table><tr><th scope="col">측정값</th><th scope="col">기존</th><th scope="col">새 버전</th></tr>${M.map(([n,f,p])=>`<tr><th scope="row">${n}</th><td>${cell(d.old,f,p)}</td><td>${cell(d.new,f,p)}</td></tr>`).join('')}<tr><th scope="row">시작 시간</th><td>${start(d.old)}</td><td>${start(d.new)}</td></tr></table></div><div><h3>확인하지 못한 것</h3><ul>${d.verdict.unchecked.map(u=>`<li>${esc(u)}</li>`).join('')}</ul></div></div>`;
+ const pickError=i=>{document.querySelectorAll('[data-e]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.e==i));const e=errors[i];
+  $('.log').innerHTML=e.log?e.log.split('\n').map((x,n)=>n?`<span class="${x.includes(d.plugin)?'mine':''}">${esc(x)}</span>\n`:`<span class="hit">${esc(x)}</span>`).join(''):'이 항목에는 따로 볼 로그가 없습니다.';$('.log').scrollTop=0};
+ if(R.length){document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>pickError(+b.dataset.e));pickError(0)}}
+
+async function start(native){shown=null;view='';try{await call(`/start?native=${native}&name=${encodeURIComponent(file.name)}`,{method:'POST',body:file})}catch(e){alert(e.message)}await poll()}
+async function poll(){let next;try{next=await(await call('/state')).json()}catch(e){view='';empty('앱과 연결이 끊겼습니다','창을 닫고 앱을 다시 여세요.');$('#go').disabled=true;return}
+ state=next;const done=wasRunning&&!state.running;wasRunning=state.running;chrome();
+ if(done&&state.result&&!shown)return open(state.result);if(!shown)home()}
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.id=='home'){shown=null;view='';chrome();home()}
+ if(b.dataset.id)open(b.dataset.id);
+ if(b.id=='pick')$('#file').click();
+ if(b.id=='native')start(true);
+ if(b.id=='retry'){b.disabled=true;b.textContent='연결하는 중';await call('/refresh',{method:'POST'}).catch(()=>{});view='';poll()}
+ if(b.id=='cancel'){b.disabled=true;try{await call('/cancel',{method:'POST'})}catch(x){b.disabled=false;alert(x.message)}}});
+function choose(f){if(!f)return;if(!f.name.toLowerCase().endsWith('.jar'))return alert('JAR 파일을 골라 주세요.');file=f;shown=null;view='';chrome();home()}
+$('#file').addEventListener('change',e=>{choose(e.target.files[0]);e.target.value=''});
+addEventListener('dragover',e=>{e.preventDefault();if(!state.running)$('#view').classList.add('drop')});addEventListener('dragleave',e=>{if(!e.relatedTarget)$('#view').classList.remove('drop')});
+addEventListener('drop',e=>{e.preventDefault();$('#view').classList.remove('drop');if(!state.running)choose(e.dataTransfer.files[0])});
+$('form').addEventListener('submit',e=>{e.preventDefault();start(false)});
+addEventListener('pagehide',()=>{call('/close',{method:'POST',keepalive:true}).catch(()=>{})});
+(async function loop(){await poll();setTimeout(loop,1000)})();
+</script></body></html>
