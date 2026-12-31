@@ -22,7 +22,13 @@ import java.util.List;
 abstract class Window implements InventoryHolder {
 	final Inventory window;
 
-	Window(String title) { window = Bukkit.createInventory(this, 54, Component.text(title)); }
+	/** Reads the texts, in the language of their game. */
+	private final Player reader;
+
+	Window(Player reader, String title) {
+		this.reader = reader;
+		window = Bukkit.createInventory(this, 54, Component.text(Words.in(reader, title)));
+	}
 
 	@Override
 	public final Inventory getInventory() { return window; }
@@ -53,11 +59,11 @@ abstract class Window implements InventoryHolder {
 
 	void close() { List.copyOf(window.getViewers()).forEach(viewer -> viewer.closeInventory()); }
 
-	static ItemStack button(Material icon, String name, String... lore) {
+	ItemStack button(Material icon, String name, String... lore) {
 		var item = new ItemStack(icon);
 		item.editMeta(meta -> {
-			meta.displayName(text(name));
-			meta.lore(Arrays.stream(lore).filter(line -> !line.isEmpty()).map(Window::text).toList());
+			meta.displayName(text(Words.in(reader, name)));
+			meta.lore(Arrays.stream(lore).filter(line -> !line.isEmpty()).map(line -> text(Words.in(reader, line))).toList());
 			meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
 		});
 		return item;

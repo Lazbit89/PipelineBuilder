@@ -102,7 +102,7 @@ final class GameServer {
 		try {
 			Config.write(entry, later.has("port") ? later.get("port").getAsInt() : 0, later.getAsJsonObject("values"));
 		} catch (IOException e) {
-			problem = "저장한 설정을 적용하지 못했습니다. " + e.getMessage();
+			problem = "Could not apply the saved settings. " + e.getMessage();
 		}
 		Files.delete(run.resolve("later.json"));
 	}
@@ -132,7 +132,7 @@ final class GameServer {
 
 	/** The user's own start: forgets earlier crashes. */
 	void start() throws IOException {
-		if (process != null) throw new IOException("이미 켜져 있습니다.");
+		if (process != null) throw new IOException("The server is already running.");
 		deaths.clear();
 		launch();
 	}
@@ -169,7 +169,7 @@ final class GameServer {
 
 	private void makePipe() throws IOException {
 		try {
-			if (new ProcessBuilder("mkfifo", "-m", "600", pipe.toString()).start().waitFor() != 0) throw new IOException("콘솔을 만들지 못했습니다: " + pipe);
+			if (new ProcessBuilder("mkfifo", "-m", "600", pipe.toString()).start().waitFor() != 0) throw new IOException("Could not create the console: " + pipe);
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 			throw new IOException(e);
@@ -189,11 +189,11 @@ final class GameServer {
 
 	/** Stops the saving of worlds until that process asks for it again, or ends. */
 	void freeze(long pid) throws IOException {
-		if (status != Status.ON) throw new IOException("서버가 켜져 있지 않습니다.");
+		if (status != Status.ON) throw new IOException("The server is not running.");
 		thawIfAbandoned();
-		if (Files.exists(run.resolve("frozen"))) throw new IOException("다른 리허설이나 백업이 이 서버를 복사하고 있습니다.");
+		if (Files.exists(run.resolve("frozen"))) throw new IOException("Another rehearsal or backup is copying this server.");
 		String holder = identity(pid);
-		if (holder.isEmpty()) throw new IOException("복사하는 프로그램을 찾지 못했습니다.");
+		if (holder.isEmpty()) throw new IOException("The program that copies the server was not found.");
 		// First, or a helper that ends in between would forget it.
 		write("frozen", pid + " " + holder);
 		send("save-off");
@@ -217,19 +217,19 @@ final class GameServer {
 
 	/** Throws when a program is using the folder, the world or the port. */
 	void checkFree() throws IOException {
-		if (alive()) throw new IOException("서버가 켜져 있습니다.");
+		if (alive()) throw new IOException("The server is running.");
 		checkFree(Path.of(entry.folder()));
 	}
 
 	/** Two servers in one folder would destroy the world, so anything that looks like one stops the start. */
 	static void checkUnused(Path folder) throws IOException {
-		if (!Files.isDirectory(folder)) throw new IOException("서버 폴더가 없습니다: " + folder);
+		if (!Files.isDirectory(folder)) throw new IOException("The server folder does not exist: " + folder);
 		Path real = folder.toRealPath();
 		try (DirectoryStream<Path> processes = Files.newDirectoryStream(Path.of("/proc"), "[0-9]*")) {
 			for (Path other : processes) {
 				try {
 					if (Files.readSymbolicLink(other.resolve("cwd")).equals(real) && Files.readSymbolicLink(other.resolve("exe")).endsWith("java"))
-						throw new Refused("이 서버는 다른 곳에서 이미 켜져 있습니다 (MCSManager 등). 그쪽에서 끈 뒤 다시 켜세요.");
+						throw new Refused("This server is already running somewhere else, such as MCSManager. Stop it there, then start it here.");
 				} catch (Refused e) {
 					throw e;
 				} catch (IOException e) {
@@ -242,7 +242,7 @@ final class GameServer {
 				Path lock = world.resolve("session.lock");
 				if (!Files.exists(lock)) continue;
 				try (var channel = FileChannel.open(lock, StandardOpenOption.WRITE); var held = channel.tryLock()) {
-					if (held == null) throw new Refused("다른 프로그램이 이 서버의 월드를 쓰고 있습니다: " + world.getFileName());
+					if (held == null) throw new Refused("Another program is using a world of this server: " + world.getFileName());
 				}
 			}
 		}
@@ -255,7 +255,7 @@ final class GameServer {
 		try (var socket = new ServerSocket()) {
 			socket.bind(address);
 		} catch (IOException e) {
-			throw new Refused("다른 프로그램이 이 서버의 포트를 쓰고 있습니다: " + address.getPort());
+			throw new Refused("Another program is using the port of this server: " + address.getPort());
 		}
 	}
 
@@ -281,22 +281,22 @@ final class GameServer {
 	}
 
 	void stop(boolean restart) throws IOException {
-		if (!alive()) throw new IOException("서버가 꺼져 있습니다.");
+		if (!alive()) throw new IOException("The server is off.");
 		want(restart ? Want.RESTART : Want.OFF);
 		status = Status.STOPPING;
 		send(entry.stop());
 	}
 
 	void kill() throws IOException {
-		if (!alive()) throw new IOException("서버가 꺼져 있습니다.");
+		if (!alive()) throw new IOException("The server is off.");
 		want(Want.OFF);
 		status = Status.STOPPING;
 		process.destroyForcibly();
 	}
 
 	void send(String line) throws IOException {
-		if (!alive()) throw new IOException("서버가 꺼져 있습니다.");
-		if (line.isBlank() || line.length() > 1000 || line.chars().anyMatch(Character::isISOControl)) throw new IOException("보낼 수 없는 명령어입니다.");
+		if (!alive()) throw new IOException("The server is off.");
+		if (line.isBlank() || line.length() > 1000 || line.chars().anyMatch(Character::isISOControl)) throw new IOException("This command cannot be sent.");
 		// "rw" because opening a pipe only for writing waits for a reader.
 		try (var out = new RandomAccessFile(pipe.toFile(), "rw")) {
 			out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
@@ -353,13 +353,13 @@ final class GameServer {
 			deaths.add(now);
 			boolean restarts = entry.autoRestart() && !busy(); // a deploy decides itself what comes next
 			again = restarts && deaths.size() < MAX_DEATHS;
-			problem = restarts ? "10분 안에 " + MAX_DEATHS + "번 꺼져서 다시 켜지 않았습니다. 콘솔에서 원인을 확인하세요." : "서버가 갑자기 꺼졌습니다. 콘솔에서 원인을 확인하세요.";
+			problem = restarts ? "It stopped " + MAX_DEATHS + " times within 10 minutes, so it was not started again. Look for the cause in the console." : "The server stopped unexpectedly. Look for the cause in the console.";
 		}
 		if (!again) {
 			want(Want.OFF);
 			return;
 		}
-		String crash = want == Want.RESTART ? null : "%tR에 갑자기 꺼져서 다시 켰습니다. 꺼지기 전 콘솔은 서버컴의 logs 폴더에 있습니다.".formatted(System.currentTimeMillis());
+		String crash = want == Want.RESTART ? null : "It stopped unexpectedly at %tR and was started again. The console from before that is in the logs folder of the server.".formatted(System.currentTimeMillis());
 		try {
 			launch();
 			problem = crash;
@@ -367,7 +367,7 @@ final class GameServer {
 			want(Want.OFF);
 			process = null;
 			status = Status.OFF;
-			problem = "다시 켜지 못했습니다. " + e.getMessage();
+			problem = "Could not start it again. " + e.getMessage();
 		}
 	}
 

@@ -36,9 +36,9 @@ final class HelperLink {
 		for (int attempt = 0; ; attempt++) {
 			try {
 				return new Gson().fromJson(ask("state").get("ok"), State.class).servers.stream().filter(server -> server.id.equals(id)).findFirst()
-						.orElseThrow(() -> new Stop("등록되지 않은 서버입니다."));
+						.orElseThrow(() -> new Stop("This server is not registered."));
 			} catch (IOException e) {
-				if (attempt == 60) throw new IOException("서버컴 도우미가 응답하지 않습니다.", e);
+				if (attempt == 60) throw new IOException("The helper on the computer does not answer.", e);
 				if (attempt % 10 == 5) launch();
 				Thread.sleep(500);
 			}

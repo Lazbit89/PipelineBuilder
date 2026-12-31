@@ -48,7 +48,7 @@ final class Databases {
 		if (mysql == null) return 0;
 		return Long.parseLong(run(client(mysql, mysql.mysql(), "-N", "-e",
 				"select coalesce(sum(data_length + index_length), 0) from information_schema.tables where table_schema in (" + quotedNames(mysql) + ")"),
-				mysql.password(), "MYSQL_PWD", null, "실제 MySQL에 접속할 수 없습니다").strip());
+				mysql.password(), "MYSQL_PWD", null, "Could not connect to the real MySQL").strip());
 	}
 
 	static void dump(Config config, Path file) throws IOException, InterruptedException {
@@ -59,7 +59,7 @@ final class Databases {
 		var command = client(mysql, mysql.mysqldump(), "--single-transaction", "--no-tablespaces", "--routines", "--triggers",
 				"--set-gtid-purged=OFF", "--result-file=" + file, "--databases");
 		command.addAll(mysql.databases());
-		run(command, mysql.password(), "MYSQL_PWD", null, "MySQL을 복사하지 못했습니다");
+		run(command, mysql.password(), "MYSQL_PWD", null, "Could not copy MySQL");
 	}
 
 	void copyOriginals() throws Exception {
@@ -69,7 +69,7 @@ final class Databases {
 
 			Path data = run.resolve("mysql-base");
 			Files.createDirectories(data);
-			run(List.of(mysql.mysqld(), "--no-defaults", "--initialize-insecure", "--datadir=" + data), null, null, null, "임시 MySQL을 만들지 못했습니다");
+			run(List.of(mysql.mysqld(), "--no-defaults", "--initialize-insecure", "--datadir=" + data), null, null, null, "Could not create the temporary MySQL");
 			var setup = new ArrayList<String>();
 			setup.add("ALTER USER 'root'@'localhost' IDENTIFIED BY '" + rootPassword + "';");
 			setup.add("CREATE USER '" + escape(mysql.user()) + "'@'%' IDENTIFIED BY '" + escape(mysql.password()) + "';");
@@ -78,9 +78,9 @@ final class Databases {
 			Files.write(setupFile, setup);
 			int port = LeakCheck.freePort();
 			try (Child child = startMySql(data, port, "--init-file=" + setupFile)) {
-				run(root(port), rootPassword, "MYSQL_PWD", dump, "임시 MySQL에 데이터를 넣지 못했습니다");
+				run(root(port), rootPassword, "MYSQL_PWD", dump, "Could not load the data into the temporary MySQL");
 				sql(port, "shutdown");
-				if (!child.process.waitFor(60, TimeUnit.SECONDS)) throw new Stop("임시 MySQL이 종료되지 않습니다.");
+				if (!child.process.waitFor(60, TimeUnit.SECONDS)) throw new Stop("The temporary MySQL does not stop.");
 			} finally {
 				Files.delete(setupFile);
 				Files.delete(dump);
@@ -88,7 +88,7 @@ final class Databases {
 		}
 		if (redis != null)
 			run(List.of(redis.cli(), "-h", host(redis.address()), "-p", port(redis.address()), "--rdb", run.resolve("redis-base.rdb").toString()),
-					redis.password(), "REDISCLI_AUTH", null, "Redis를 복사하지 못했습니다");
+					redis.password(), "REDISCLI_AUTH", null, "Could not copy Redis");
 	}
 
 	/** Starts fresh stand-ins, as the originals were when they were copied. */
@@ -112,7 +112,7 @@ final class Databases {
 				var child = new Child(new ProcessBuilder(redis.server(), settings.toString()).redirectErrorStream(true)
 						.redirectOutput(run.resolve("redis.log").toFile()), run.resolve("redis.pid"));
 				running.children.add(child);
-				waitFor(child, "임시 Redis", run.resolve("redis.log"), () -> run(List.of(redis.cli(), "-p", "" + port, "ping"),
+				waitFor(child, "Temporary Redis", run.resolve("redis.log"), () -> run(List.of(redis.cli(), "-p", "" + port, "ping"),
 						redis.password(), "REDISCLI_AUTH", null, "").contains("PONG"));
 				running.redirects.add(redis.address() + "=" + port);
 			}
@@ -130,7 +130,7 @@ final class Databases {
 		command.addAll(List.of(more));
 		var child = new Child(new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()), run.resolve("mysql.pid"));
 		try {
-			waitFor(child, "임시 MySQL", log, () -> !sql(port, "select 1").isEmpty());
+			waitFor(child, "Temporary MySQL", log, () -> !sql(port, "select 1").isEmpty());
 			return child;
 		} catch (Exception e) {
 			child.close();
@@ -151,13 +151,13 @@ final class Databases {
 			Thread.sleep(500);
 		}
 		var lines = Files.readAllLines(log);
-		throw new Stop(name + "이 켜지지 않았습니다.\n" + String.join("\n", lines.subList(Math.max(0, lines.size() - 5), lines.size())));
+		throw new Stop(name + " did not start.\n" + String.join("\n", lines.subList(Math.max(0, lines.size() - 5), lines.size())));
 	}
 
 	private String sql(int port, String statement) throws IOException, InterruptedException {
 		var command = root(port);
 		command.addAll(List.of("-N", "-e", statement));
-		return run(command, rootPassword, "MYSQL_PWD", null, "임시 MySQL 명령이 실패했습니다");
+		return run(command, rootPassword, "MYSQL_PWD", null, "A command of the temporary MySQL failed");
 	}
 
 	private List<String> root(int port) {

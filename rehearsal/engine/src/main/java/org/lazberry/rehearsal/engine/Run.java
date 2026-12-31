@@ -43,9 +43,9 @@ record Run(String failure, long startupMillis, Metrics metrics, List<ConsoleLog.
 				Process process = child.process;
 				String failure = null;
 				if (!await(process, out.resolve("ready.json"), config.startup()))
-					failure = process.isAlive() ? config.startup() + "초 안에 켜지지 않음" : "켜지는 도중에 꺼짐";
+					failure = process.isAlive() ? "did not start within " + config.startup() + " seconds" : "stopped while it was starting";
 				else if (!await(process, out.resolve("done.json"), config.settle() + config.measure() + 60))
-					failure = process.isAlive() ? "측정 중에 멈춤" : "켜진 뒤에 꺼짐";
+					failure = process.isAlive() ? "froze during the measurement" : "stopped after it had started";
 
 				if (process.isAlive()) {
 					try (var input = process.outputWriter()) {
@@ -55,7 +55,7 @@ record Run(String failure, long startupMillis, Metrics metrics, List<ConsoleLog.
 					}
 					if (!process.waitFor(60, TimeUnit.SECONDS)) {
 						process.destroyForcibly().waitFor();
-						if (failure == null) failure = "60초 안에 종료되지 않음";
+						if (failure == null) failure = "did not shut down within 60 seconds";
 					}
 				}
 				var gson = new Gson();

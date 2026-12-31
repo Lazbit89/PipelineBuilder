@@ -37,12 +37,12 @@ class MakerTest {
 	@Test
 	void refusesWhatWouldNotWork() throws Exception {
 		assertTrue(refused("eula", "false").contains("EULA"));
-		assertTrue(refused("memory", "5").contains("메모리"));
-		assertTrue(refused("port", "80").contains("포트"));
-		assertTrue(refused("version", "1.21/../x").contains("버전"));
-		assertTrue(refused("folder", "servers/x").contains("전체 경로"));
+		assertTrue(refused("memory", "5").contains("Memory"));
+		assertTrue(refused("port", "80").contains("Port"));
+		assertTrue(refused("version", "1.21/../x").contains("version"));
+		assertTrue(refused("folder", "servers/x").contains("full path"));
 		Files.writeString(folder.resolve("mine.txt"), "x");
-		assertTrue(refused("folder", folder.toString()).contains("비어 있지 않은"));
+		assertTrue(refused("folder", folder.toString()).contains("not empty"));
 	}
 
 	@Test
@@ -87,16 +87,16 @@ class MakerTest {
 			assertEquals(made.making().id(), made.servers().getFirst().id());
 			assertTrue(made.servers().getFirst().autoRestart());
 			create.addProperty("folder", folder.resolve("whole/inside").toString());
-			assertTrue(assertThrows(IOException.class, () -> helper.answer(create)).getMessage().contains("다른 서버의 폴더"));
+			assertTrue(assertThrows(IOException.class, () -> helper.answer(create)).getMessage().contains("folder of another server"));
 			create.addProperty("folder", folder.resolve("second").toString());
-			assertTrue(assertThrows(IOException.class, () -> helper.answer(create)).getMessage().contains("이미 쓰는 포트"));
+			assertTrue(assertThrows(IOException.class, () -> helper.answer(create)).getMessage().contains("already uses this port"));
 
 			hash[0] = "0".repeat(64);
 			create.addProperty("port", 25571);
-			assertTrue(make(helper, create).making().problem().contains("다릅니다"));
+			assertTrue(make(helper, create).making().problem().contains("differs"));
 			assertFalse(Files.exists(folder.resolve("second")));
 			assertFalse(Files.exists(folder.resolve("helper/new-server.jar")));
-			assertTrue(assertThrows(IOException.class, () -> maker.fetch(order, file, percent -> {})).getMessage().contains("다릅니다"));
+			assertTrue(assertThrows(IOException.class, () -> maker.fetch(order, file, percent -> {})).getMessage().contains("differs"));
 		} finally {
 			web.stop(0);
 		}

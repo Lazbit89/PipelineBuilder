@@ -70,7 +70,7 @@ public final class LeakCheck implements AutoCloseable {
 		var options = config.jvmArgs().stream().filter(arg -> !arg.startsWith("-Xm") && !arg.startsWith("-XX:")).toList();
 		Result result = run(config.javaHome(), guardJar, options);
 		if (!result.finished() || !result.arrived().equals(Set.of("redirected stand-in")) || result.output().contains("RAN process") || !result.output().contains("LISTENS only here"))
-			throw new Stop("연결 차단 시험에 실패해 서버를 켜지 않았습니다. 빠져나간 연결: " + result.arrived() + "\n" + result.output());
+			throw new Stop("The isolation test failed, so the server was not started. Connections that got out: " + result.arrived() + "\n" + result.output());
 	}
 
 	/** @param guardJar the agent, or null to run unprotected */

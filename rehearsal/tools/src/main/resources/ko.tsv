@@ -1,0 +1,86 @@
+Inventory of {}	{}님의 인벤토리
+§cUsage: /inventory <player>	§c사용법: /인벤토리 <닉네임>
+§c{} is not online.	§c{}님은 접속 중이 아닙니다.
+§e{} has left.	§e{}님이 나갔습니다.
+§fShow inventory	§f인벤토리 보기
+§fShow ender chest	§f엔더 상자 보기
+§7Level: §f{}	§7레벨: §f{}
+§7Health: §f{}	§7체력: §f{}
+§7Food: §f{}	§7배고픔: §f{}
+§7Above: hotbar. Below: helmet, chestplate, leggings, boots, off hand	§7위 줄은 단축바, 아래는 투구, 갑옷, 바지, 신발, 왼손
+§cUsage: /manage <player> [reason]	§c사용법: /관리 <닉네임> [사유]
+§c{} has never been on this server.	§c{}님은 이 서버에 접속한 적이 없습니다.
+§cCould not write the record. Check the server log.	§c기록을 남기지 못했습니다. 서버 로그를 확인해 주세요.
+§6Kick §7{}	§6추방 §7{}
+§cBan §7{}	§c밴 §7{}
+§aUnban §7{}	§a밴 해제 §7{}
+Manage player - {}	접속자 관리 - {}
+No reason given	사유 없음
+Kick	추방
+Ban for {} day	{}일 밴
+Ban for {} days	{}일 밴
+Ban forever	영구 밴
+Unban	밴 해제
+§aOnline	§a접속 중
+§7Offline	§7접속 중이 아님
+§7Not banned	§7밴되지 않음
+§cBanned: {}	§c밴됨: {}
+§7Reason of the ban: §f{}	§7밴 사유: §f{}
+§7By: §f{}	§7관리자: §f{}
+§7Reason: §f{}	§7사유: §f{}
+§7Until: §f{}	§7끝나는 때: §f{}
+§7No records.	§7기록이 없습니다.
+§eClick again to do it: {}	§e한 번 더 클릭하면 실행합니다: {}
+§8Takes two clicks.	§8두 번 클릭해야 실행됩니다.
+§a{} is no longer banned.	§a{}님의 밴을 해제했습니다.
+§cYou cannot kick or ban another admin.	§c다른 관리자는 추방하거나 밴할 수 없습니다.
+§e{} has already left.	§e{}님은 이미 나갔습니다.
+You were kicked from the server.	서버에서 추방되었습니다.
+Reason: {}	사유: {}
+§a{} was kicked.	§a{}님을 추방했습니다.
+You are banned from the server. ({})	서버에서 밴되었습니다. ({})
+§a{} was banned. ({})	§a{}님을 밴했습니다. ({})
+forever	영구
+until {}	{}까지
+The server has no money plugin (Vault).	서버에 돈 플러그인(Vault)이 없습니다.
+The money plugin refused.	돈 플러그인이 거절했습니다.
+§cNothing is saved for {}.	§c{}님의 저장된 기록이 없습니다.
+§cNothing is saved for {} at or before that time.	§c{}님의 그 시각이나 그 전에 저장된 기록이 없습니다.
+§cCould not read the saves. Check the server log.	§c기록을 읽지 못했습니다. 서버 로그를 확인해 주세요.
+§aThe planned restore of {} was cancelled.	§a{}님의 복구 예약을 취소했습니다.
+§aThe restore of {} was ordered. §7It happens now, or when they next join.	§a{}님의 복구를 요청했습니다. §7접속 중이면 바로, 아니면 다음 접속 때 적용됩니다.
+§cCould not order the restore. Check the server log.	§c복구를 요청하지 못했습니다. 서버 로그를 확인해 주세요.
+§aAn admin restored you to §f{}§a.	§a관리자가 회원님을 §f{}§a 상태로 복구했습니다.
+§a{} was restored to §f{}§a. §7Their state from just before is in the record 'Before a restore'.	§a{}님을 §f{}§a 상태로 복구했습니다. §7직전 상태는 '복구하기 전' 기록에 있습니다.
+§cCould not restore {}: {}	§c{}님을 복구하지 못했습니다: {}
+§cUsage: /restore <player> [date] [time] §7(for example /restore Steve 12-24 16:30)	§c사용법: /복구 <닉네임> [날짜] [시각] §7(예: /복구 Steve 12-24 16:30)
+§7Saved automatically	§7자동 저장
+§7Left the server	§7나갈 때
+§7Before death	§7죽기 직전
+§7Server stopped	§7서버 종료
+§7Before a restore	§7복구하기 전
+Restore player - {}	플레이어 복구 - {}
+§8Click to see what it holds.	§8클릭하면 내용을 봅니다.
+§cCould not restore: {}	§c복구하지 못했습니다: {}
+§bRestored when they next join	§b다음 접속 때 복구될 예정
+§aPrevious page	§a이전 쪽
+§aNext page	§a다음 쪽
+§aBack to the list	§a목록으로
+§7The first row is the hotbar,	§7첫 줄은 단축바,
+§7the last row holds boots, leggings, chestplate, helmet, off hand.	§7마지막 줄은 신발, 바지, 갑옷, 투구, 왼손입니다.
+§7Money: §f{}	§7돈: §f{}
+not recorded	기록 없음
+Items	아이템
+§7Inventory, ender chest, experience, health, food	§7인벤토리, 엔더 상자, 경험치, 체력, 배고픔
+Money	돈
+§7Restores only the money.	§7돈만 되돌립니다.
+Everything	전부
+§7Items and money	§7아이템과 돈 모두
+§bCancel the planned restore: {}	§b복구 예약 취소: {}
+§8Click to cancel.	§8클릭하면 취소합니다.
+§aRestore: {}	§a복구: {}
+§cReplaces what {} has right now.	§c{}님의 지금 상태를 덮어씁니다.
+§7The current state is saved too.	§7지금 상태도 기록에 남습니다.
+§7Items put into chests or given away since then can end up twice.	§7그 뒤에 상자에 넣거나 남에게 준 아이템은 두 개가 될 수 있습니다.
+Use this in the game.	게임에 접속해서 써 주세요.
+§f{}	§f{}

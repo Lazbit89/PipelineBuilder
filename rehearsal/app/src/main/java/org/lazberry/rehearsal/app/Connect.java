@@ -37,17 +37,17 @@ final class Connect {
 
 	private Answer refused(Settings settings, String said) throws IOException, InterruptedException {
 		if (said.contains("IDENTIFICATION HAS CHANGED"))
-			return new Answer("FAILED", "이 주소의 컴퓨터가 전에 연결했던 컴퓨터와 다릅니다. 서버컴을 새로 설치했다면 아래 명령으로 옛 기록을 지운 뒤 다시 연결하세요. 그런 적이 없다면 연결하지 마세요.",
+			return new Answer("FAILED", "The computer at this address is not the one you connected to before. If you reinstalled it, delete the old record with the command below and connect again. If not, do not connect.",
 					"ssh-keygen -R " + (settings.port().isEmpty() ? host(settings) : "\"[" + host(settings) + "]:" + settings.port() + "\""));
 		if (said.contains("Host key verification failed")) return fingerprint(settings);
 		if (said.contains("Permission denied")) {
 			String key = publicKey();
 			return key == null
-					? new Answer("KEY", "이 PC에 접속용 열쇠가 없습니다. PowerShell에서 아래 명령을 실행하고, 묻는 것에는 모두 Enter를 누르세요. 끝나면 다시 연결을 누르세요.", "ssh-keygen -t ed25519")
-					: new Answer("KEY", "서버컴이 이 PC의 열쇠를 아직 모릅니다. PowerShell에서 아래 명령을 한 번 실행하고, 서버컴 비밀번호는 그 창에 입력하세요. 끝나면 다시 연결을 누르세요.",
+					? new Answer("KEY", "This PC has no SSH key yet. Run the command below in PowerShell and press Enter at every question. Then press Connect again.", "ssh-keygen -t ed25519")
+					: new Answer("KEY", "The computer does not know the key of this PC yet. Run the command below once in PowerShell and type the password of the computer there. Then press Connect again.",
 					settings.command() + " \"umask 077; mkdir -p ~/.ssh; echo >> ~/.ssh/authorized_keys; echo '" + key + "' >> ~/.ssh/authorized_keys\"");
 		}
-		return new Answer("FAILED", "서버컴에 연결하지 못했습니다. 주소가 맞는지, 서버컴이 켜져 있는지 확인하세요.\n" + said.strip(), null);
+		return new Answer("FAILED", "Could not connect. Check the address and that the computer is on.\n" + said.strip(), null);
 	}
 
 	/** Lets ssh write the key it was given into a file of its own, which decides nothing yet. */
@@ -60,10 +60,10 @@ final class Connect {
 			process.getOutputStream().close();
 			process.getInputStream().readAllBytes();
 			process.waitFor();
-			if (!Files.exists(known)) return new Answer("FAILED", "서버컴의 신원을 확인하지 못했습니다.", null);
+			if (!Files.exists(known)) return new Answer("FAILED", "Could not verify the identity of the computer.", null);
 			var print = new ProcessBuilder("ssh-keygen", "-lf", "known").directory(folder.toFile()).redirectErrorStream(true).start();
 			String[] parts = new String(print.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip().split(" ");
-			if (print.waitFor() != 0 || parts.length < 2) return new Answer("FAILED", "서버컴의 신원을 확인하지 못했습니다.", null);
+			if (print.waitFor() != 0 || parts.length < 2) return new Answer("FAILED", "Could not verify the identity of the computer.", null);
 			shownFor = settings.ssh();
 			shownKey = Files.readString(known);
 			return new Answer("TRUST", parts[1], null);
@@ -74,14 +74,14 @@ final class Connect {
 	}
 
 	static Answer judge(String said) {
-		if (!said.startsWith("Linux")) return new Answer("FAILED", "지금은 리눅스 서버컴만 지원합니다.\n" + said.strip(), null);
+		if (!said.startsWith("Linux")) return new Answer("FAILED", "Only Linux computers are supported for now.\n" + said.strip(), null);
 		var java = JAVA.matcher(said);
 		if (!java.find() || Integer.parseInt(java.group(1)) < 21)
-			return new Answer("FAILED", "서버컴에 Java 21 이상이 필요합니다. 우분투라면 서버컴에서 아래 명령으로 설치하세요.", "sudo apt install openjdk-21-jre-headless");
+			return new Answer("FAILED", "The computer needs Java 21 or newer. On Ubuntu, install it there with the command below.", "sudo apt install openjdk-21-jre-headless");
 		var missing = new ArrayList<>(List.of("setsid", "mkfifo", "bash"));
 		missing.removeIf(name -> said.contains("/" + name + "\n"));
-		if (!missing.isEmpty()) return new Answer("FAILED", "서버컴에 필요한 프로그램이 없습니다: " + String.join(", ", missing), null);
-		if (!said.strip().endsWith("made")) return new Answer("FAILED", "서버컴에 폴더를 만들지 못했습니다.\n" + said.strip(), null);
+		if (!missing.isEmpty()) return new Answer("FAILED", "Programs are missing on the computer: " + String.join(", ", missing), null);
+		if (!said.strip().endsWith("made")) return new Answer("FAILED", "Could not create a folder on the computer.\n" + said.strip(), null);
 		return new Answer("NOTHING", "", null);
 	}
 

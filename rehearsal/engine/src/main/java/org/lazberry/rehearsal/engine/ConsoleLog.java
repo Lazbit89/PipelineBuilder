@@ -39,7 +39,7 @@ final class ConsoleLog {
 			}
 		}
 		add(found, level, entry);
-		if (!any) throw new Stop("서버 로그 형식을 알 수 없어 에러를 확인할 수 없습니다.");
+		if (!any) throw new Stop("The format of the server log is unknown, so errors cannot be checked.");
 		return List.copyOf(found.values());
 	}
 

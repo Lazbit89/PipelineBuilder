@@ -20,15 +20,17 @@ import java.util.concurrent.Executors;
 final class Web {
 	private final Session session;
 	private final Servers servers;
+	private final Computers computers;
 	private final HttpServer server;
 	private final Runnable closed;
 	private volatile long lastSeen;
 	private final String token = HexFormat.of().formatHex(new SecureRandom().generateSeed(24));
 
 	/** @param closed called when the window is gone */
-	Web(Session session, Servers servers, Runnable closed) throws IOException {
+	Web(Session session, Servers servers, Computers computers, Runnable closed) throws IOException {
 		this.session = session;
 		this.servers = servers;
+		this.computers = computers;
 		this.closed = closed;
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
@@ -53,14 +55,12 @@ final class Web {
 	private void answer(HttpExchange exchange) throws Exception {
 		String call = exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath();
 		if (call.equals("GET /")) {
-			try (var page = Web.class.getResourceAsStream("/index.html")) {
-				send(exchange, 200, "text/html", new String(page.readAllBytes(), StandardCharsets.UTF_8));
-			}
+			send(exchange, 200, "text/html", resource("/index.html"));
 			return;
 		}
 		String given = exchange.getRequestHeaders().getFirst("X-Token");
 		if (given == null || !MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), token.getBytes(StandardCharsets.UTF_8))) {
-			send(exchange, 403, "text/plain", "앱 창에서 열어 주세요.");
+			send(exchange, 403, "text/plain", "Open this in the app window.");
 			return;
 		}
 		switch (call) {
@@ -75,19 +75,32 @@ final class Web {
 				lastSeen = System.nanoTime();
 				send(exchange, 200, "application/json", new Gson().toJson(session.state()));
 			}
+			case "GET /ko.tsv" -> send(exchange, 200, "text/plain", resource("/ko.tsv"));
 			case "GET /result" -> send(exchange, 200, "application/json", session.result(query(exchange, "id")));
 			case "POST /servers" -> {
 				byte[] request = exchange.getRequestBody().readNBytes(100_000);
 				send(exchange, 200, "application/json", servers.ask(new String(request, StandardCharsets.UTF_8)));
 			}
 			case "POST /connect" -> send(exchange, 200, "application/json",
-					new Gson().toJson(session.connect(query(exchange, "ssh").strip(), "true".equals(query(exchange, "trust")))));
+					new Gson().toJson(session.connect(query(exchange, "ssh").strip(), query(exchange, "name"), "true".equals(query(exchange, "trust")))));
 			case "POST /deploy", "POST /revert" -> {
 				session.deploy(call.substring(6), query(exchange, "id"), query(exchange, "what"));
 				send(exchange, 200, "text/plain", "");
 			}
 			case "POST /select" -> {
 				session.select(query(exchange, "id"));
+				send(exchange, 200, "text/plain", "");
+			}
+			case "POST /forget" -> {
+				session.forget(query(exchange, "ssh"));
+				send(exchange, 200, "text/plain", "");
+			}
+			case "POST /rename" -> {
+				computers.rename(query(exchange, "ssh"), query(exchange, "name"));
+				send(exchange, 200, "text/plain", "");
+			}
+			case "POST /language" -> {
+				computers.speak(query(exchange, "code"));
 				send(exchange, 200, "text/plain", "");
 			}
 			case "POST /cancel" -> {
@@ -103,10 +116,16 @@ final class Web {
 					send(exchange, 200, "text/plain", "");
 				} else {
 					Files.delete(jar);
-					send(exchange, 409, "text/plain", "이미 리허설이 실행 중입니다.");
+					send(exchange, 409, "text/plain", "A rehearsal is already running.");
 				}
 			}
-			default -> send(exchange, 404, "text/plain", "없는 주소입니다.");
+			default -> send(exchange, 404, "text/plain", "There is no such address.");
+		}
+	}
+
+	private static String resource(String name) throws IOException {
+		try (var in = Web.class.getResourceAsStream(name)) {
+			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		}
 	}
 

@@ -25,21 +25,21 @@ public final class Rehearsal {
 		Files.createDirectories(config.workFolder());
 		try (var channel = FileChannel.open(config.workFolder().resolve(".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
 		     var lock = channel.tryLock()) {
-			if (lock == null) throw new Stop("이 작업 폴더에서 다른 리허설이나 배포가 실행 중입니다.");
+			if (lock == null) throw new Stop("Another rehearsal or deploy is running in this work folder.");
 			cleanUpAfterCrash(config.workFolder());
 			return runLocked(config, plugin, allowNatives, helper, progress);
 		}
 	}
 
 	private static Result runLocked(Config config, Path file, boolean allowNatives, HelperLink helper, Consumer<String> progress) throws Exception {
-		progress.accept("사전 점검");
-		if (!Files.isRegularFile(file)) throw new Stop("새 플러그인 파일이 없습니다: " + file);
+		progress.accept("Safety check");
+		if (!Files.isRegularFile(file)) throw new Stop("The new plugin file does not exist: " + file);
 		PluginJar candidate = PluginJar.read(file);
-		if (candidate == null) throw new Stop("플러그인이 아닙니다: " + file.getFileName());
+		if (candidate == null) throw new Stop("This is not a plugin: " + file.getFileName());
 		var plugins = PluginJar.in(config.serverFolder().resolve("plugins"));
 		var original = helper == null ? null : helper.server();
-		if (original != null && !Path.of(original.folder()).equals(config.serverFolder().toRealPath())) throw new Stop("설정한 서버와 등록한 서버의 폴더가 다릅니다.");
-		if (original != null && !List.of("ON", "OFF").contains(original.status())) throw new Stop("서버가 켜지거나 꺼지는 중입니다. 끝난 뒤 다시 하세요.");
+		if (original != null && !Path.of(original.folder()).equals(config.serverFolder().toRealPath())) throw new Stop("The configured server and the registered server have different folders.");
+		if (original != null && !List.of("ON", "OFF").contains(original.status())) throw new Stop("The server is starting or stopping. Wait until it is done, then try again.");
 		boolean running = original != null && original.status().equals("ON");
 		Preflight.check(config, plugins, candidate, allowNatives, running);
 		PluginJar replaced = plugins.stream().filter(plugin -> plugin.name().equals(candidate.name())).findFirst().orElse(null);
@@ -53,19 +53,19 @@ public final class Rehearsal {
 		String hash = Hashes.file(file);
 		try {
 			Path guard = unpack("guard.jar", run);
-			progress.accept("연결 차단 시험");
+			progress.accept("Isolation test");
 			try (var check = new LeakCheck(run)) {
 				check.verify(config, guard);
 			}
 
-			progress.accept("서버 복제");
+			progress.accept("Clone server");
 			Path base = run.resolve("base");
 			var databases = new Databases(config, run);
 			try (var live = running ? new Live(helper, original) : null) {
 				if (live != null) live.pause();
 				Clone.copy(config.serverFolder(), base, Set.of("logs"));
 				if (config.mysql() != null || config.redis() != null) {
-					progress.accept("DB 복제");
+					progress.accept("Clone databases");
 					databases.copyOriginals();
 				}
 				if (live != null) live.check();
@@ -74,18 +74,18 @@ public final class Rehearsal {
 			Files.createDirectories(base.resolve("plugins"));
 			Files.copy(unpack("probe.jar", run), base.resolve("plugins").resolve("rehearsal-probe.jar"));
 
-			progress.accept("기존 버전 실행");
+			progress.accept("Run old version");
 			Run before = runVersion(config, run, base, results.resolve("old"), guard, databases, null, null);
 			Verdict verdict;
 			Run after = null;
 			if (before.failure() != null) {
 				verdict = Verdict.of(before, before, replaced, candidate, config.measure());
 			} else {
-				progress.accept("새 버전 실행");
+				progress.accept("Run new version");
 				after = runVersion(config, run, base, results.resolve("new"), guard, databases, replaced, candidate);
 				verdict = Verdict.of(before, after, replaced, candidate, config.measure());
 			}
-			if (running) verdict.unchecked().add("서버가 켜진 채로 측정했습니다. 두 버전을 재는 동안 실제 서버의 접속자가 달라지면 수치도 달라질 수 있습니다.");
+			if (running) verdict.unchecked().add("Measured while the server was running. If the number of players changed between the two runs, the numbers may differ for that reason.");
 			var json = new java.util.LinkedHashMap<String, Object>(Map.of("plugin", candidate.name(), "newVersion", candidate.version(),
 					"oldVersion", replaced == null ? "" : replaced.version(), "verdict", verdict, "old", before));
 			if (after != null) json.put("new", after);
@@ -100,7 +100,7 @@ public final class Rehearsal {
 			Files.writeString(results.resolve("result.json"), new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(json));
 			return new Result(verdict, results);
 		} finally {
-			progress.accept("복제본 정리");
+			progress.accept("Clean up");
 			deleteWithRetry(run);
 		}
 	}

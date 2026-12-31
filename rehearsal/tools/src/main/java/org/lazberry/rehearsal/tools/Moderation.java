@@ -27,7 +27,7 @@ import java.util.UUID;
 import java.util.logging.Level;
 
 /**
- * /관리 &lt;닉네임&gt; [사유]: kicks, bans and unbans a player, online or not, and shows what was done to them before.
+ * /manage &lt;player&gt; [reason]: kicks, bans and unbans a player, online or not, and shows what was done to them before.
  * Bans are in the server's own list, so they hold without this tool, and /pardon lifts them too.
  */
 final class Moderation implements Tools.Tool {
@@ -35,15 +35,15 @@ final class Moderation implements Tools.Tool {
 
 	private final Tools plugin;
 	private final Path folder;
-	private final ToolCommand command = new ToolCommand("관리", "플레이어를 추방하거나 밴하고, 그 기록을 봅니다.", "/관리 <닉네임> [사유]", PERMISSION) {
+	private final ToolCommand command = new ToolCommand("manage", "관리", "Kicks and bans players and shows their history.", "/manage <player> [reason]", PERMISSION) {
 		@Override
 		void run(Player staff, String[] args) {
 			if (args.length == 0) {
-				staff.sendMessage("§c사용법: /관리 <닉네임> [사유]");
+				Words.tell(staff, "§cUsage: /manage <player> [reason]");
 				return;
 			}
 			PlayerProfile profile = find(args[0]);
-			if (profile == null) staff.sendMessage("§c" + args[0] + "님은 이 서버에 접속한 적이 없습니다.");
+			if (profile == null) Words.tell(staff, "§c" + args[0] + " has never been on this server.");
 			else staff.openInventory(new View(staff, profile, String.join(" ", Arrays.copyOfRange(args, 1, args.length))).getInventory());
 		}
 	};
@@ -84,7 +84,7 @@ final class Moderation implements Tools.Tool {
 			Files.writeString(folder.resolve(player + ".jsonl"), line + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
 		} catch (IOException e) {
 			plugin.getLogger().log(Level.SEVERE, "Could not note: " + line, e);
-			staff.sendMessage("§c기록을 남기지 못했습니다. 서버 로그를 확인해 주세요.");
+			Words.tell(staff, "§cCould not write the record. Check the server log.");
 		}
 	}
 
@@ -109,7 +109,7 @@ final class Moderation implements Tools.Tool {
 	private final class View extends Window {
 		private static final int KICK = 0, FOREVER = 5, UNBAN = 7, ABOUT = 8, HISTORY = 18;
 		private static final Map<Integer, Integer> DAYS = Map.of(2, 1, 3, 7, 4, 30);
-		private static final Map<String, String> WHAT = Map.of("kick", "§6추방", "ban", "§c밴", "unban", "§a밴 해제");
+		private static final Map<String, String> WHAT = Map.of("kick", "§6Kick", "ban", "§cBan", "unban", "§aUnban");
 
 		private final Player staff;
 		private final PlayerProfile target;
@@ -118,11 +118,11 @@ final class Moderation implements Tools.Tool {
 		private int armed = -1;
 
 		View(Player staff, PlayerProfile target, String reason) {
-			super("접속자 관리 - " + target.getName());
+			super(staff, "Manage player - " + target.getName());
 			this.staff = staff;
 			this.target = target;
 			this.name = target.getName();
-			this.reason = reason.isBlank() ? "사유 없음" : reason;
+			this.reason = reason.isBlank() ? "No reason given" : reason;
 			show();
 		}
 
@@ -130,25 +130,25 @@ final class Moderation implements Tools.Tool {
 			window.clear();
 			BanEntry<?> ban = bans().getBanEntry(target);
 			boolean online = Bukkit.getPlayer(target.getId()) != null;
-			if (online) action(KICK, Material.LEATHER_BOOTS, "추방");
-			DAYS.forEach((slot, days) -> action(slot, Material.IRON_BARS, days + "일 밴"));
-			action(FOREVER, Material.BARRIER, "영구 밴");
-			if (ban != null) action(UNBAN, Material.LIME_DYE, "밴 해제");
-			window.setItem(ABOUT, button(Material.PLAYER_HEAD, "§e" + name, online ? "§a접속 중" : "§7접속 중이 아님",
-					ban == null ? "§7밴되지 않음" : "§c밴됨: " + until(ban.getExpiration()), ban == null || ban.getReason() == null ? "" : "§7밴 사유: §f" + ban.getReason()));
+			if (online) action(KICK, Material.LEATHER_BOOTS, "Kick");
+			DAYS.forEach((slot, days) -> action(slot, Material.IRON_BARS, "Ban for " + days + (days == 1 ? " day" : " days")));
+			action(FOREVER, Material.BARRIER, "Ban forever");
+			if (ban != null) action(UNBAN, Material.LIME_DYE, "Unban");
+			window.setItem(ABOUT, button(Material.PLAYER_HEAD, "§e" + name, online ? "§aOnline" : "§7Offline",
+					ban == null ? "§7Not banned" : "§cBanned: " + until(ban.getExpiration()), ban == null || ban.getReason() == null ? "" : "§7Reason of the ban: §f" + ban.getReason()));
 			var history = history(target.getId());
 			for (int i = 0; HISTORY + i < window.getSize() && i < history.size(); i++) {
 				var one = history.get(i);
 				window.setItem(HISTORY + i, button(Material.PAPER, WHAT.getOrDefault(one.get("what").getAsString(), "") + " §7" + When.show(one.get("t").getAsLong()),
-						"§7관리자: §f" + one.get("by").getAsString(), "§7사유: §f" + one.get("reason").getAsString(),
-						one.has("until") ? "§7끝나는 때: §f" + When.show(one.get("until").getAsLong()) : ""));
+						"§7By: §f" + one.get("by").getAsString(), "§7Reason: §f" + one.get("reason").getAsString(),
+						one.has("until") ? "§7Until: §f" + When.show(one.get("until").getAsLong()) : ""));
 			}
-			if (history.isEmpty()) window.setItem(HISTORY, button(Material.PAPER, "§7기록이 없습니다."));
+			if (history.isEmpty()) window.setItem(HISTORY, button(Material.PAPER, "§7No records."));
 		}
 
 		private void action(int slot, Material icon, String label) {
-			if (armed == slot) window.setItem(slot, button(Material.LIME_CONCRETE, "§e한 번 더 클릭하면 실행합니다: " + label, "§7사유: §f" + reason));
-			else window.setItem(slot, button(icon, "§f" + label, "§7사유: §f" + reason, "§8두 번 클릭해야 실행됩니다."));
+			if (armed == slot) window.setItem(slot, button(Material.LIME_CONCRETE, "§eClick again to do it: " + label, "§7Reason: §f" + reason));
+			else window.setItem(slot, button(icon, "§f" + label, "§7Reason: §f" + reason, "§8Takes two clicks."));
 		}
 
 		@Override
@@ -170,30 +170,30 @@ final class Moderation implements Tools.Tool {
 			if (slot == UNBAN) {
 				bans().pardon(target);
 				note(uuid, "unban", staff, reason, null);
-				staff.sendMessage("§a" + name + "님의 밴을 해제했습니다.");
+				Words.tell(staff, "§a" + name + " is no longer banned.");
 				return;
 			}
 			if (online != null ? online.hasPermission(PERMISSION) : Bukkit.getOfflinePlayer(uuid).isOp()) {
-				staff.sendMessage("§c다른 관리자는 추방하거나 밴할 수 없습니다.");
+				Words.tell(staff, "§cYou cannot kick or ban another admin.");
 				return;
 			}
 			if (slot == KICK) {
 				if (online == null) {
-					staff.sendMessage("§e" + name + "님은 이미 나갔습니다.");
+					Words.tell(staff, "§e" + name + " has already left.");
 					return;
 				}
-				online.kick(Component.text("서버에서 추방되었습니다.\n사유: " + reason));
+				online.kick(Component.text(Words.in(online, "You were kicked from the server.\nReason: " + reason)));
 				note(uuid, "kick", staff, reason, null);
-				staff.sendMessage("§a" + name + "님을 추방했습니다.");
+				Words.tell(staff, "§a" + name + " was kicked.");
 				return;
 			}
 			Date until = slot == FOREVER ? null : Date.from(new Date().toInstant().plus(Duration.ofDays(DAYS.get(slot))));
 			bans().addBan(target, reason, until, staff.getName());
 			note(uuid, "ban", staff, reason, until);
-			if (online != null) online.kick(Component.text("서버에서 밴되었습니다. (" + until(until) + ")\n사유: " + reason));
-			staff.sendMessage("§a" + name + "님을 밴했습니다. (" + until(until) + ")");
+			if (online != null) online.kick(Component.text(Words.in(online, "You are banned from the server. (" + until(until) + ")\nReason: " + reason)));
+			Words.tell(staff, "§a" + name + " was banned. (" + until(until) + ")");
 		}
 	}
 
-	private static String until(Date date) { return date == null ? "영구" : When.show(date.getTime()) + "까지"; }
+	private static String until(Date date) { return date == null ? "forever" : "until " + When.show(date.getTime()); }
 }

@@ -42,11 +42,11 @@ final class Config {
 		var known = read(entry).values();
 		for (var change : changes.entrySet()) {
 			String key = change.getKey(), value = Helper.text(changes, key);
-			if (!known.containsKey(key)) throw new IOException("server.properties에 없는 설정입니다: " + key);
-			if (value.length() > 5000 || value.chars().anyMatch(Character::isISOControl)) throw new IOException("쓸 수 없는 값입니다: " + key);
+			if (!known.containsKey(key)) throw new IOException("server.properties has no such setting: " + key);
+			if (value.length() > 5000 || value.chars().anyMatch(Character::isISOControl)) throw new IOException("This value cannot be used: " + key);
 			int[] limit = LIMITS.get(key);
 			if (limit != null) Maker.Order.number(changes, key, key, limit[0], limit[1]);
-			if (Set.of("true", "false").contains(known.get(key)) && !Set.of("true", "false").contains(value)) throw new IOException(key + "에는 true나 false만 쓸 수 있습니다.");
+			if (Set.of("true", "false").contains(known.get(key)) && !Set.of("true", "false").contains(value)) throw new IOException(key + " can only be true or false.");
 		}
 		if (port == 0 && changes.isEmpty()) return;
 		Path file = Path.of(entry.folder(), "server.properties");
@@ -62,14 +62,14 @@ final class Config {
 		}
 		file = Path.of(entry.folder(), "velocity.toml");
 		var bind = Files.exists(file) ? BIND.matcher(Files.readString(file)) : null;
-		if (bind == null || !bind.find()) throw new IOException("포트를 적은 설정 파일을 찾지 못했습니다. 서버를 한 번 켠 뒤에 바꾸세요.");
+		if (bind == null || !bind.find()) throw new IOException("No settings file with a port was found. Start the server once, then change it.");
 		replace(file, bind.replaceFirst("$1" + port).getBytes(StandardCharsets.UTF_8));
 	}
 
 	/** The start command with another memory limit. The memory taken at the start goes along if it was the same or would be more. */
 	static String memory(String command, int gb) throws IOException {
 		long most = memory(command, "x"), least = memory(command, "s"), next = (long) gb << 30;
-		if (most == 0) throw new IOException("시작 명령에 -Xmx가 없어 메모리를 바꿀 수 없습니다.");
+		if (most == 0) throw new IOException("The start command has no -Xmx, so the memory cannot be changed.");
 		return MEMORY.matcher(command).replaceAll(found -> Matcher.quoteReplacement(
 				found.group(1).equals("x") || least == most || least > next ? "-Xm" + found.group(1) + gb + "G" : found.group()));
 	}
@@ -95,7 +95,7 @@ final class Config {
 		try {
 			values.load(new InputStreamReader(new ByteArrayInputStream(bytes), charset));
 		} catch (IllegalArgumentException e) {
-			throw new IOException("server.properties를 읽지 못했습니다: " + e.getMessage());
+			throw new IOException("Could not read server.properties: " + e.getMessage());
 		}
 		return values;
 	}

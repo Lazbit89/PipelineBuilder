@@ -26,7 +26,7 @@ final class Servers {
 	synchronized String ask(String request) throws Exception {
 		JsonObject json = JsonParser.parseString(request).getAsJsonObject(); // also puts it on one line
 		// Only the app replaces the helper.
-		if (json.has("op") && json.get("op").getAsString().equals("exit")) throw new IOException("없는 요청입니다.");
+		if (json.has("op") && json.get("op").getAsString().equals("exit")) throw new IOException("There is no such request.");
 		if (connection == null || !connection.isAlive()) connect();
 		String answer;
 		try {
@@ -41,7 +41,7 @@ final class Servers {
 			connection.destroy();
 			connection = null;
 			// Not sent again: a command may already have been carried out.
-			throw new IOException("서버컴과 연결이 끊겼습니다. 서버는 계속 돌아갑니다.");
+			throw new IOException("The connection to the computer was lost. The servers keep running.");
 		}
 		var result = JsonParser.parseString(answer).getAsJsonObject();
 		if (result.has("error")) throw new IOException(result.get("error").getAsString());

@@ -91,7 +91,7 @@ public final class Main {
 		// shortcut: two PCs with different versions of the app replace each other's helper; compare release numbers once there are releases.
 		// More than once, because a service that was waiting for its turn may still be the old version.
 		for (int i = 0; channel == null || !version(channel).equals(home.getFileName().toString()); i++) {
-			if (i == 3) throw new IOException("서버컴 도우미를 새 버전으로 바꾸지 못했습니다.");
+			if (i == 3) throw new IOException("Could not replace the helper on the computer with the new version.");
 			prepare(folder, home);
 			if (channel != null) {
 				ask(channel, "exit");
@@ -133,7 +133,7 @@ public final class Main {
 			var channel = await(folder, 5);
 			if (channel != null) return channel;
 		}
-		throw new IOException("서버컴 도우미가 켜지지 않았습니다. 기록: " + log);
+		throw new IOException("The helper on the computer did not start. Log: " + log);
 	}
 
 	private static String java() {

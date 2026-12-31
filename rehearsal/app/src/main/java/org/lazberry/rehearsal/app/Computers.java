@@ -1,0 +1,88 @@
+package org.lazberry.rehearsal.app;
+
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParser;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+
+/** The computers the user has connected, which of them is in use, and the language of the app. Kept in one file. */
+final class Computers {
+	/** The file. @param current the address of the one in use, or null */
+	private record Saved(String language, String current, List<Settings> computers) {}
+
+	static final List<String> LANGUAGES = List.of("en", "ko");
+
+	private final Path file;
+	private String language = "en", current;
+	private List<Settings> all = List.of();
+
+	Computers(Path file) throws IOException {
+		this.file = file;
+		if (!Files.exists(file)) return;
+		try {
+			var json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+			var gson = new GsonBuilder().create();
+			if (json.has("ssh")) { // written when there could be only one
+				all = List.of(gson.fromJson(json, Settings.class));
+				current = all.getFirst().ssh();
+				return;
+			}
+			var saved = gson.fromJson(json, Saved.class);
+			if (LANGUAGES.contains(saved.language)) language = saved.language;
+			if (saved.computers != null) all = List.copyOf(saved.computers);
+			current = saved.current;
+		} catch (RuntimeException e) {
+			throw new IOException("Could not read the settings file: " + file + "\n" + e.getMessage(), e);
+		}
+	}
+
+	synchronized String language() { return language; }
+
+	synchronized List<Settings> all() { return all; }
+
+	/** Null when none is in use. */
+	synchronized Settings current() { return find(current); }
+
+	/** Null when it is not in the list. */
+	synchronized Settings find(String ssh) { return all.stream().filter(one -> one.ssh().equals(ssh)).findFirst().orElse(null); }
+
+	synchronized void speak(String code) throws IOException {
+		if (!LANGUAGES.contains(code)) throw new IOException("There is no such request.");
+		save(code, current, all);
+	}
+
+	/** Puts a computer in use, and in the list if it is new. */
+	synchronized void use(Settings computer) throws IOException { save(language, computer.ssh(), with(computer)); }
+
+	synchronized void rename(String ssh, String name) throws IOException {
+		var old = find(ssh);
+		if (old == null) throw new IOException("There is no such record.");
+		save(language, current, with(new Settings(name, ssh, old.folder())));
+	}
+
+	synchronized void remove(String ssh) throws IOException {
+		save(language, ssh.equals(current) ? null : current, all.stream().filter(one -> !one.ssh().equals(ssh)).toList());
+	}
+
+	private List<Settings> with(Settings computer) {
+		var next = new ArrayList<>(all);
+		next.replaceAll(one -> one.ssh().equals(computer.ssh()) ? computer : one);
+		if (!next.contains(computer)) next.add(computer);
+		return List.copyOf(next);
+	}
+
+	private void save(String language, String current, List<Settings> all) throws IOException {
+		Files.createDirectories(file.toAbsolutePath().getParent());
+		Path part = file.resolveSibling(file.getFileName() + ".part");
+		Files.writeString(part, new GsonBuilder().setPrettyPrinting().create().toJson(new Saved(language, current, all)));
+		Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
+		this.language = language;
+		this.current = current;
+		this.all = all;
+	}
+}

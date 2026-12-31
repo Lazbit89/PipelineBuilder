@@ -66,7 +66,7 @@ class RehearsalTest {
 		try {
 			assertEquals("held", process.inputReader().readLine());
 			var stop = assertThrows(Stop.class, () -> Rehearsal.run(config(server), jar(folder.resolve("n.jar"), "fine", "2", ""), false, null, step -> {}));
-			assertTrue(stop.getMessage().contains("켜져 있습니다"), stop.getMessage());
+			assertTrue(stop.getMessage().contains("is running"), stop.getMessage());
 		} finally {
 			process.destroyForcibly().waitFor();
 		}

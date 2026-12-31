@@ -28,38 +28,38 @@ final class Maker {
 	record Order(boolean paper, String name, Path folder, String version, int memoryGb, int port, int players, String mode, String world) {
 		static Order read(JsonObject from, long totalMemoryMb) throws IOException {
 			boolean paper = Helper.text(from, "kind").equals("paper");
-			if (!paper && !Helper.text(from, "kind").equals("velocity")) throw new IOException("서버 종류를 고르세요.");
-			if (paper && !Helper.text(from, "eula").equals("true")) throw new IOException("마인크래프트 EULA에 동의해야 서버를 만들 수 있습니다.");
+			if (!paper && !Helper.text(from, "kind").equals("velocity")) throw new IOException("Choose a server type.");
+			if (paper && !Helper.text(from, "eula").equals("true")) throw new IOException("You have to agree to the Minecraft EULA to create a server.");
 			String version = Helper.text(from, "version"), mode = Helper.text(from, "mode"), world = Helper.text(from, "world");
-			if (!RELEASE.matcher(version).matches()) throw new IOException("버전을 고르세요.");
-			if (paper && (!Set.of("survival", "creative", "adventure").contains(mode) || !Set.of("normal", "flat").contains(world))) throw new IOException("게임 모드와 월드를 고르세요.");
+			if (!RELEASE.matcher(version).matches()) throw new IOException("Choose a version.");
+			if (paper && (!Set.of("survival", "creative", "adventure").contains(mode) || !Set.of("normal", "flat").contains(world))) throw new IOException("Choose a game mode and a world.");
 			return new Order(paper, Helper.name(from), folder(Helper.text(from, "folder")), version,
-					number(from, "memory", "메모리(GB)", 1, (int) Math.max(1, totalMemoryMb >> 10)), number(from, "port", "포트", 1024, 65535),
-					paper ? number(from, "players", "최대 인원", 1, 10000) : 0, mode, world);
+					number(from, "memory", "Memory (GB)", 1, (int) Math.max(1, totalMemoryMb >> 10)), number(from, "port", "Port", 1024, 65535),
+					paper ? number(from, "players", "Max players", 1, 10000) : 0, mode, world);
 		}
 
 		static int number(JsonObject from, String key, String name, int least, int most) throws IOException {
 			String text = Helper.text(from, key);
 			if (!text.matches("\\d{1,6}") || Integer.parseInt(text) < least || Integer.parseInt(text) > most)
-				throw new IOException(name + "는 " + least + "에서 " + most + " 사이로 적어 주세요.");
+				throw new IOException(name + " must be between " + least + " and " + most + ".");
 			return Integer.parseInt(text);
 		}
 
 		/** Never a folder that holds anything. */
 		private static Path folder(String text) throws IOException {
 			Path folder = Path.of(text.strip());
-			if (!folder.isAbsolute()) throw new IOException("폴더는 /로 시작하는 전체 경로로 적어 주세요.");
+			if (!folder.isAbsolute()) throw new IOException("Enter the full path of the folder, starting with /.");
 			folder = folder.normalize();
 			if (Files.exists(folder)) {
-				if (!Files.isDirectory(folder)) throw new IOException("같은 이름의 파일이 있습니다: " + folder);
+				if (!Files.isDirectory(folder)) throw new IOException("There is a file with this name: " + folder);
 				try (var files = Files.newDirectoryStream(folder)) {
-					if (files.iterator().hasNext()) throw new IOException("비어 있지 않은 폴더입니다: " + folder);
+					if (files.iterator().hasNext()) throw new IOException("This folder is not empty: " + folder);
 				}
 			}
 			Path parent = folder;
 			while (!Files.exists(parent)) parent = parent.getParent();
-			if (!Files.isWritable(parent)) throw new IOException("이 위치에 폴더를 만들 권한이 없습니다: " + parent);
-			if (Files.getFileStore(parent).getUsableSpace() < 2L << 30) throw new IOException("디스크에 빈 공간이 2GB보다 적습니다.");
+			if (!Files.isWritable(parent)) throw new IOException("No permission to create a folder here: " + parent);
+			if (Files.getFileStore(parent).getUsableSpace() < 2L << 30) throw new IOException("Less than 2 GB of disk space is free.");
 			return folder;
 		}
 	}
@@ -96,7 +96,7 @@ final class Maker {
 		String version = (order.paper ? "paper" : "velocity") + "/versions/" + order.version;
 		int needs = ask(version).getAsJsonObject("version").getAsJsonObject("java").getAsJsonObject("version").get("minimum").getAsInt();
 		String java = java(needs, Runtime.version().feature(), Path.of("/usr/lib/jvm"));
-		if (java == null) throw new IOException("이 버전에는 Java " + needs + " 이상이 필요합니다. 서버컴에 설치한 뒤 다시 만드세요.");
+		if (java == null) throw new IOException("This version needs Java " + needs + " or newer. Install it on the computer, then try again.");
 		var download = ask(version + "/builds/latest").getAsJsonObject("downloads").getAsJsonObject("server:default");
 		long size = download.get("size").getAsLong(), done = 0;
 		try {
@@ -109,7 +109,7 @@ final class Maker {
 				}
 			}
 			if (!HexFormat.of().formatHex(hash.digest()).equals(download.getAsJsonObject("checksums").get("sha256").getAsString()))
-				throw new IOException("받은 파일이 공식 파일과 다릅니다. 다시 만들어 주세요.");
+				throw new IOException("The downloaded file differs from the official one. Try again.");
 		} catch (NoSuchAlgorithmException e) {
 			throw new IllegalStateException(e);
 		}
@@ -190,8 +190,8 @@ final class Maker {
 		try {
 			if (connection.getResponseCode() == 200) return connection.getInputStream();
 		} catch (IOException e) {
-			throw new IOException("서버컴에서 " + address.getHost() + "에 연결하지 못했습니다. 인터넷 연결을 확인하세요.", e);
+			throw new IOException("The computer could not reach " + address.getHost() + ". Check its internet connection.", e);
 		}
-		throw new IOException(address.getHost() + "에서 파일을 찾지 못했습니다 (" + connection.getResponseCode() + ").");
+		throw new IOException(address.getHost() + " does not have the file (" + connection.getResponseCode() + ").");
 	}
 }

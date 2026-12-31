@@ -15,7 +15,7 @@ import java.util.UUID;
  */
 final class RestoreGui extends Window {
 	private static final int PAGE = 45, BACK = 45, INVENTORY = 46, ENDER = 47, ABOUT = 49, ITEMS = 51, MONEY = 52, ALL = 53, NEXT = 53;
-	private static final Map<String, String> CAUSE = Map.of("auto", "자동 저장", "quit", "나갈 때", "death", "죽기 직전", "stop", "서버 종료", "before", "복구하기 전");
+	private static final Map<String, String> CAUSE = Map.of("auto", "Saved automatically", "quit", "Left the server", "death", "Before death", "stop", "Server stopped", "before", "Before a restore");
 
 	private final PlayerRestore tool;
 	private final Player viewer;
@@ -32,7 +32,7 @@ final class RestoreGui extends Window {
 
 	/** @param saves file names, newest first */
 	RestoreGui(PlayerRestore tool, Player viewer, UUID uuid, String name, List<String> saves) {
-		super("플레이어 복구 - " + name);
+		super(viewer, "Restore player - " + name);
 		this.tool = tool;
 		this.viewer = viewer;
 		this.uuid = uuid;
@@ -48,12 +48,12 @@ final class RestoreGui extends Window {
 		for (int i = 0; i < PAGE && offset + i < saves.size(); i++) {
 			String file = saves.get(offset + i);
 			String title = "§e" + When.show(PlayerRestore.time(file)), cause = "§7" + CAUSE.getOrDefault(PlayerRestore.cause(file), "");
-			if (order == null || !order.get("save").getAsString().equals(file)) window.setItem(i, button(Material.PAPER, title, cause, "§8클릭하면 내용을 봅니다."));
-			else if (order.has("problem")) window.setItem(i, button(Material.BARRIER, title, cause, "§c복구하지 못했습니다: " + order.get("problem").getAsString()));
-			else window.setItem(i, button(Material.CLOCK, title, cause, "§b다음 접속 때 복구될 예정"));
+			if (order == null || !order.get("save").getAsString().equals(file)) window.setItem(i, button(Material.PAPER, title, cause, "§8Click to see what it holds."));
+			else if (order.has("problem")) window.setItem(i, button(Material.BARRIER, title, cause, "§cCould not restore: " + order.get("problem").getAsString()));
+			else window.setItem(i, button(Material.CLOCK, title, cause, "§bRestored when they next join"));
 		}
-		if (offset > 0) window.setItem(BACK, button(Material.ARROW, "§a이전 쪽"));
-		if (offset + PAGE < saves.size()) window.setItem(NEXT, button(Material.ARROW, "§a다음 쪽"));
+		if (offset > 0) window.setItem(BACK, button(Material.ARROW, "§aPrevious page"));
+		if (offset + PAGE < saves.size()) window.setItem(NEXT, button(Material.ARROW, "§aNext page"));
 	}
 
 	/** Main thread, once the clicked save has been read. */
@@ -69,27 +69,27 @@ final class RestoreGui extends Window {
 		armed = -1;
 		window.clear();
 		for (int i = 0; i < Math.min(PAGE, items.length); i++) window.setItem(i, items[i]);
-		window.setItem(BACK, button(Material.ARROW, "§a목록으로"));
-		window.setItem(INVENTORY, button(Material.CHEST, "§f인벤토리 보기", "§7첫 줄은 단축바,", "§7마지막 줄은 신발, 바지, 갑옷, 투구, 왼손입니다."));
-		window.setItem(ENDER, button(Material.ENDER_CHEST, "§f엔더 상자 보기"));
+		window.setItem(BACK, button(Material.ARROW, "§aBack to the list"));
+		window.setItem(INVENTORY, button(Material.CHEST, "§fShow inventory", "§7The first row is the hotbar,", "§7the last row holds boots, leggings, chestplate, helmet, off hand."));
+		window.setItem(ENDER, button(Material.ENDER_CHEST, "§fShow ender chest"));
 		window.setItem(ABOUT, button(Material.PLAYER_HEAD, "§e" + name + " §7(" + When.show(PlayerRestore.time(open)) + ")",
-				"§7레벨: §f" + save.level(), "§7체력: §f" + (int) Math.ceil(save.health()), "§7배고픔: §f" + save.food(),
-				"§7돈: §f" + (save.money() == null ? "기록 없음" : String.format("%,.0f", save.money()))));
+				"§7Level: §f" + save.level(), "§7Health: §f" + (int) Math.ceil(save.health()), "§7Food: §f" + save.food(),
+				"§7Money: §f" + (save.money() == null ? "not recorded" : String.format("%,.0f", save.money()))));
 		restoreButtons();
 	}
 
 	private void restoreButtons() {
-		restoreButton(ITEMS, Material.IRON_CHESTPLATE, "아이템", "§7인벤토리, 엔더 상자, 경험치, 체력, 배고픔");
+		restoreButton(ITEMS, Material.IRON_CHESTPLATE, "Items", "§7Inventory, ender chest, experience, health, food");
 		if (save.money() == null) return;
-		restoreButton(MONEY, Material.GOLD_INGOT, "돈", "§7돈만 되돌립니다.");
-		restoreButton(ALL, Material.TOTEM_OF_UNDYING, "전부", "§7아이템과 돈 모두");
+		restoreButton(MONEY, Material.GOLD_INGOT, "Money", "§7Restores only the money.");
+		restoreButton(ALL, Material.TOTEM_OF_UNDYING, "Everything", "§7Items and money");
 	}
 
 	private void restoreButton(int slot, Material icon, String label, String what) {
-		if (waits(slot)) window.setItem(slot, button(Material.CLOCK, "§b복구 예약 취소: " + label, "§8클릭하면 취소합니다."));
-		else if (armed != slot) window.setItem(slot, button(icon, "§a복구: " + label, what, "§8두 번 클릭해야 실행됩니다."));
-		else window.setItem(slot, button(Material.LIME_CONCRETE, "§e한 번 더 클릭하면 실행합니다: " + label, "§c" + name + "님의 지금 상태를 덮어씁니다.",
-				"§7지금 상태도 기록에 남습니다.", slot == MONEY ? "" : "§7그 뒤에 상자에 넣거나 남에게 준 아이템은 두 개가 될 수 있습니다."));
+		if (waits(slot)) window.setItem(slot, button(Material.CLOCK, "§bCancel the planned restore: " + label, "§8Click to cancel."));
+		else if (armed != slot) window.setItem(slot, button(icon, "§aRestore: " + label, what, "§8Takes two clicks."));
+		else window.setItem(slot, button(Material.LIME_CONCRETE, "§eClick again to do it: " + label, "§cReplaces what " + name + " has right now.",
+				"§7The current state is saved too.", slot == MONEY ? "" : "§7Items put into chests or given away since then can end up twice."));
 	}
 
 	private static String part(int slot) { return slot == ITEMS ? "ITEMS" : slot == MONEY ? "MONEY" : "ALL"; }

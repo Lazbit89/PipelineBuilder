@@ -60,8 +60,8 @@ final class Deploy {
 	private final Times times;
 	private Record record;
 
-	/** Seconds. @param notice the players are warned ahead; @param start the server may take; @param watch to look on after that */
-	record Times(int notice, int start, int watch) {}
+	/** Seconds. @param notice the players are warned ahead; @param start the server may take; @param watch to look on after that; @param korean the language of the warning */
+	record Times(int notice, int start, int watch, boolean korean) {}
 
 	private Deploy(Config config, HelperLink helper, String id, Times times) {
 		this.config = config;
@@ -87,7 +87,7 @@ final class Deploy {
 	private Record locked(Job job) throws Exception {
 		Files.createDirectories(config.workFolder());
 		try (var channel = FileChannel.open(config.workFolder().resolve(".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE); var lock = channel.tryLock()) {
-			if (lock == null) throw new Stop("이 서버에서 다른 리허설이나 배포가 실행 중입니다.");
+			if (lock == null) throw new Stop("Another rehearsal or deploy is running on this server.");
 			job.run();
 			return record;
 		}
@@ -102,7 +102,7 @@ final class Deploy {
 		record.rehearsal = rehearsal;
 		record.startedAt = System.currentTimeMillis();
 		try {
-			step("확인");
+			step("Check");
 			Path results = config.workFolder().resolve("results").resolve(rehearsal);
 			Rehearsed rehearsed = check(results);
 			var before = helper.server();
@@ -113,22 +113,22 @@ final class Deploy {
 			save();
 
 			if (record.wasOn) {
-				step("알림");
+				step("Notice");
 				announce();
 			}
-			step("종료");
+			step("Shut down");
 			stopServer(STOP_SECONDS);
-			step("백업");
+			step("Back up");
 			backUp(rehearsed);
-			step("교체");
+			step("Swap");
 			record.changed = true;
 			save();
 			try {
 				swap(results.resolve("plugin.jar"));
-				step("시작");
+				step("Start up");
 				watch(known, loads);
 			} catch (Exception e) {
-				record.message = e instanceof Broken || e instanceof Stop ? e.getMessage() : "배포 도구에 문제가 생겼습니다: " + e;
+				record.message = e instanceof Broken || e instanceof Stop ? e.getMessage() : "The deploy tool had a problem: " + e;
 				if (!(e instanceof Broken || e instanceof Stop)) e.printStackTrace();
 				revert(loaded);
 				return;
@@ -147,12 +147,12 @@ final class Deploy {
 		String more = "";
 		if (record.wasOn) {
 			String status = helper.server().status();
-			if (status.equals("STOPPING")) more = "\n서버가 아직 꺼지는 중일 수 있습니다. 콘솔을 확인하세요.";
+			if (status.equals("STOPPING")) more = "\nThe server may still be stopping. Check the console.";
 			else if (status.equals("OFF")) {
 				try {
 					helper.order("start");
 				} catch (Stop | IOException e) {
-					more = "\n서버를 다시 켜지 못했습니다. " + e.getMessage();
+					more = "\nCould not start the server again. " + e.getMessage();
 				}
 			}
 		}
@@ -160,33 +160,33 @@ final class Deploy {
 	}
 
 	private Rehearsed check(Path results) throws Exception {
-		if (!Files.isRegularFile(results.resolve("result.json"))) throw new Stop("리허설 기록이 없습니다.");
+		if (!Files.isRegularFile(results.resolve("result.json"))) throw new Stop("There is no record of the rehearsal.");
 		var rehearsed = GSON.fromJson(Files.readString(results.resolve("result.json")), Rehearsed.class);
 		record.plugin = rehearsed.plugin;
 		record.oldVersion = rehearsed.oldVersion;
 		record.newVersion = rehearsed.newVersion;
 		var level = rehearsed.verdict.level();
-		if (level != Verdict.Level.PASS && level != Verdict.Level.CAUTION) throw new Stop("리허설 판정이 " + level.label + "이라 배포할 수 없습니다.");
-		if (rehearsed.sha256 == null || !Files.isRegularFile(results.resolve("plugin.jar"))) throw new Stop("이 리허설은 새 JAR을 보관하지 않았습니다. 다시 리허설하세요.");
-		if (!Hashes.file(results.resolve("plugin.jar")).equals(rehearsed.sha256)) throw new Stop("보관한 JAR이 리허설 때와 다릅니다. 다시 리허설하세요.");
-		if (!Hashes.jars(plugins).equals(rehearsed.plugins)) throw new Stop("리허설한 뒤에 서버의 플러그인이 바뀌었습니다. 다시 리허설하세요.");
+		if (level != Verdict.Level.PASS && level != Verdict.Level.CAUTION) throw new Stop("The verdict of the rehearsal is " + level.label + ", so it cannot be deployed.");
+		if (rehearsed.sha256 == null || !Files.isRegularFile(results.resolve("plugin.jar"))) throw new Stop("This rehearsal did not keep the new JAR. Rehearse it again.");
+		if (!Hashes.file(results.resolve("plugin.jar")).equals(rehearsed.sha256)) throw new Stop("The kept JAR differs from the rehearsed one. Rehearse it again.");
+		if (!Hashes.jars(plugins).equals(rehearsed.plugins)) throw new Stop("The plugins of the server have changed since the rehearsal. Rehearse it again.");
 		// The name becomes a folder's name, which gets replaced.
 		record.folder = rehearsed.plugin.replace(' ', '_');
-		if (!record.folder.matches("[A-Za-z0-9_-][A-Za-z0-9_.-]*")) throw new Stop("플러그인 이름에 쓸 수 없는 글자가 있습니다: " + rehearsed.plugin);
+		if (!record.folder.matches("[A-Za-z0-9_-][A-Za-z0-9_.-]*")) throw new Stop("The plugin name has characters that cannot be used: " + rehearsed.plugin);
 		record.newJar = rehearsed.jar;
 		record.oldJar = rehearsed.oldJar;
 		record.newHash = rehearsed.sha256;
 		record.oldHash = record.oldJar == null ? null : rehearsed.plugins.get(record.oldJar);
 		if (!record.newJar.equals(record.oldJar) && Files.exists(plugins.resolve(record.newJar)))
-			throw new Stop("서버에 이름이 같은 다른 플러그인 파일이 있습니다: " + record.newJar);
+			throw new Stop("The server has a different plugin file with the same name: " + record.newJar);
 		if (Files.isDirectory(plugins.resolve("update")))
 			for (PluginJar waiting : PluginJar.in(plugins.resolve("update")))
-				if (waiting.name().equals(rehearsed.plugin)) throw new Stop("plugins/update에 같은 플러그인이 있어 켜질 때 바뀝니다. 먼저 치워 주세요: " + waiting.file().getFileName());
+				if (waiting.name().equals(rehearsed.plugin)) throw new Stop("plugins/update holds the same plugin, which would replace it at the start. Move it away first: " + waiting.file().getFileName());
 
 		var now = helper.server();
-		if (!Path.of(now.folder()).equals(server.toRealPath())) throw new Stop("리허설한 서버와 등록한 서버의 폴더가 다릅니다.");
+		if (!Path.of(now.folder()).equals(server.toRealPath())) throw new Stop("The rehearsed server and the registered server have different folders.");
 		if (now.status().equals("OFF")) helper.order("free");
-		else if (!now.status().equals("ON")) throw new Stop("서버가 켜지거나 꺼지는 중입니다. 끝난 뒤 다시 하세요.");
+		else if (!now.status().equals("ON")) throw new Stop("The server is starting or stopping. Wait until it is done, then try again.");
 
 		long size = Files.size(results.resolve("plugin.jar"));
 		Path data = plugins.resolve(record.folder);
@@ -196,13 +196,13 @@ final class Deploy {
 			}
 		size = size * 3 + Databases.size(config);
 		for (Path place : List.of(config.workFolder(), plugins))
-			if (Files.getFileStore(place).getUsableSpace() < size + (100 << 20)) throw new Stop("디스크 공간이 부족합니다: " + place);
+			if (Files.getFileStore(place).getUsableSpace() < size + (100 << 20)) throw new Stop("Not enough disk space: " + place);
 		return rehearsed;
 	}
 
 	private void announce() throws Exception {
 		if (times.notice == 0) return;
-		helper.order("send", "say " + times.notice + "초 뒤에 서버를 재시작합니다.");
+		helper.order("send", "say " + (times.korean ? times.notice + "초 뒤에 서버를 재시작합니다." : "The server restarts in " + times.notice + " seconds."));
 		Thread.sleep(times.notice * 1000L);
 	}
 
@@ -231,7 +231,7 @@ final class Deploy {
 					// It ended just now, or the helper did: the next look tells.
 				}
 			}
-			if (System.nanoTime() > end) throw new Stop("서버가 " + seconds + "초 안에 꺼지지 않았습니다. 강제로 끄지 않고 멈췄습니다.");
+			if (System.nanoTime() > end) throw new Stop("The server did not stop within " + seconds + " seconds. It was not forced; the deploy ended here.");
 			Thread.sleep(500);
 		}
 		helper.order("free");
@@ -242,13 +242,13 @@ final class Deploy {
 		Files.createDirectories(backup);
 		if (record.oldJar != null) {
 			Files.copy(plugins.resolve(record.oldJar), backup.resolve("plugin.jar"), StandardCopyOption.COPY_ATTRIBUTES);
-			if (!Hashes.file(backup.resolve("plugin.jar")).equals(record.oldHash)) throw new Stop("백업한 JAR이 원본과 다릅니다.");
+			if (!Hashes.file(backup.resolve("plugin.jar")).equals(record.oldHash)) throw new Stop("The backup of the JAR differs from the original.");
 		}
 		Path data = plugins.resolve(record.folder);
 		if (Files.isDirectory(data)) {
 			String hash = Hashes.folder(data);
 			Clone.copy(data, backup.resolve("config"), Set.of());
-			if (!Hashes.folder(backup.resolve("config")).equals(hash)) throw new Stop("백업한 설정이 원본과 다릅니다.");
+			if (!Hashes.folder(backup.resolve("config")).equals(hash)) throw new Stop("The backup of the settings differs from the original.");
 			record.configHash = hash;
 		}
 		if (rehearsed.verdict.reasons().stream().anyMatch(reason -> reason.startsWith(Verdict.SCHEMA))) Databases.dump(config, backup.resolve("mysql.sql"));
@@ -265,7 +265,7 @@ final class Deploy {
 	private void put(Path from, String name, String hash) throws IOException {
 		Path next = plugins.resolve(".deploy-" + record.id);
 		Files.copy(from, next, StandardCopyOption.REPLACE_EXISTING);
-		if (!Hashes.file(next).equals(hash)) throw new IOException("복사한 JAR이 원본과 다릅니다: " + name);
+		if (!Hashes.file(next).equals(hash)) throw new IOException("The copied JAR differs from the original: " + name);
 		Files.move(next, plugins.resolve(name), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 	}
 
@@ -292,16 +292,16 @@ final class Deploy {
 			// First, so that the record shows the error behind whatever else is wrong.
 			if (known != null && (ended || on)) judge(known, plugin);
 			if (ended)
-				throw new Broken(startedAt == 0 ? "서버가 켜지지 않았습니다." : until == 0 ? "서버가 켜지는 도중에 꺼졌습니다." : "서버가 켜진 뒤에 꺼졌습니다.");
+				throw new Broken(startedAt == 0 ? "The server did not start." : until == 0 ? "The server stopped while it was starting." : "The server stopped after it had started.");
 			if (until == 0 && on) {
 				until = System.nanoTime() + times.watch * 1_000_000_000L;
-				if (!record.reverting) step("지켜보기");
+				if (!record.reverting) step("Watch");
 			}
 			if (until != 0) {
-				if (loads && !started(helper.console(), record.plugin)) throw new Broken(record.plugin + " 플러그인이 켜지지 않았거나 꺼졌습니다.");
-				if (known != null && !record.problems.isEmpty()) throw new Broken(record.plugin + "에서 처음 보는 에러가 나왔습니다.");
+				if (loads && !started(helper.console(), record.plugin)) throw new Broken("The plugin " + record.plugin + " did not start or has stopped.");
+				if (known != null && !record.problems.isEmpty()) throw new Broken(record.plugin + " caused an error that was not seen before.");
 				if (System.nanoTime() > until) return;
-			} else if (System.nanoTime() > limit) throw new Broken("서버가 " + times.start + "초 안에 켜지지 않았습니다.");
+			} else if (System.nanoTime() > limit) throw new Broken("The server did not start within " + times.start + " seconds.");
 			Thread.sleep(1000);
 		}
 	}
@@ -363,25 +363,25 @@ final class Deploy {
 	/** Automatic, or by hand. Can be started again after it was interrupted. */
 	private void revert(boolean loaded) throws Exception {
 		record.reverting = true;
-		step("되돌리기");
+		step("Roll back");
 		String why = record.message == null ? "" : record.message;
 		try {
 			stopBroken();
 		} catch (Exception e) {
-			end(Outcome.FAILED, why + "\n되돌리는 중에 서버를 끄지 못해 파일을 건드리지 않았습니다. " + e.getMessage());
+			end(Outcome.FAILED, why + "\nThe server could not be stopped for the rollback, so no file was touched. " + e.getMessage());
 			return;
 		}
 		try {
 			restore();
 		} catch (Exception e) {
-			end(Outcome.FAILED, why + "\n이전 버전으로 되돌리지 못했습니다. " + e.getMessage() + "\n백업은 서버컴의 " + folder.resolve("backup") + "에 있습니다.");
+			end(Outcome.FAILED, why + "\nCould not go back to the previous version. " + e.getMessage() + "\nThe backup is on the computer in " + folder.resolve("backup") + "");
 			return;
 		}
 		try {
 			watch(null, loaded);
 			end(Outcome.REVERTED, why);
 		} catch (Exception e) {
-			end(Outcome.FAILED, why + "\n파일은 이전 버전으로 되돌렸지만 서버가 정상으로 켜지지 않습니다. " + e.getMessage());
+			end(Outcome.FAILED, why + "\nThe files are back at the previous version, but the server does not start properly. " + e.getMessage());
 		}
 	}
 
@@ -400,7 +400,7 @@ final class Deploy {
 		if (Files.exists(next)) deleteTree(next);
 		if (record.configHash != null) {
 			Clone.copy(folder.resolve("backup").resolve("config"), next, Set.of());
-			if (!Hashes.folder(next).equals(record.configHash)) throw new IOException("백업한 설정이 바뀌었습니다.");
+			if (!Hashes.folder(next).equals(record.configHash)) throw new IOException("The backup of the settings has changed.");
 		}
 		if (Files.isDirectory(data)) deleteTree(data);
 		if (record.configHash != null) Files.move(next, data, StandardCopyOption.ATOMIC_MOVE);
@@ -411,28 +411,28 @@ final class Deploy {
 
 	private void revertByHand() throws Exception {
 		Path file = folder.resolve("deploy.json");
-		if (!Files.isRegularFile(file)) throw new Stop("배포 기록이 없습니다.");
+		if (!Files.isRegularFile(file)) throw new Stop("There is no record of the deploy.");
 		record = GSON.fromJson(Files.readString(file), Record.class);
 		boolean interrupted = record.outcome == null;
-		if (!interrupted && record.outcome == Outcome.REVERTED) throw new Stop("이미 되돌린 배포입니다.");
+		if (!interrupted && record.outcome == Outcome.REVERTED) throw new Stop("This deploy has already been rolled back.");
 		if (!record.changed) {
-			if (!interrupted) throw new Stop("이 배포는 서버를 바꾸지 않았습니다.");
-			giveUp("배포가 도중에 멈췄습니다. 바뀐 파일은 없습니다.");
+			if (!interrupted) throw new Stop("This deploy did not change the server.");
+			giveUp("The deploy was cut off. No file has changed.");
 			return;
 		}
-		if (!record.backedUp) throw new Stop("백업이 없는 배포입니다.");
+		if (!record.backedUp) throw new Stop("This deploy has no backup.");
 		try (var all = Files.list(folder.getParent())) {
 			for (Path other : (Iterable<Path>) all::iterator)
 				if (other.getFileName().compareTo(folder.getFileName()) > 0 && Files.exists(other.resolve("deploy.json"))) {
 					var later = GSON.fromJson(Files.readString(other.resolve("deploy.json")), Record.class);
-					if (later.changed && later.outcome != Outcome.REVERTED) throw new Stop("가장 최근 배포만 되돌릴 수 있습니다.");
+					if (later.changed && later.outcome != Outcome.REVERTED) throw new Stop("Only the latest deploy can be rolled back.");
 				}
 		}
 		if (record.outcome == Outcome.DONE && !record.newHash.equals(Hashes.jars(plugins).get(record.newJar)))
-			throw new Stop("배포한 뒤에 이 플러그인의 파일이 바뀌어 되돌리지 않았습니다.");
+			throw new Stop("Not rolled back, because the file of this plugin has changed since the deploy.");
 		String status = helper.server().status();
 		if (status.equals("ON") && record.outcome == Outcome.DONE) announce();
-		record.message = interrupted ? "배포가 도중에 멈춰 이전 버전으로 되돌렸습니다." : record.outcome == Outcome.DONE ? "직접 되돌렸습니다." : record.message;
+		record.message = interrupted ? "The deploy was cut off, so the previous version was put back." : record.outcome == Outcome.DONE ? "Rolled back by hand." : record.message;
 		record.outcome = null;
 		record.startedAt = System.currentTimeMillis();
 		Path results = config.workFolder().resolve("results").resolve(record.rehearsal);

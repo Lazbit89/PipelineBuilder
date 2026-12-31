@@ -29,7 +29,7 @@ record PluginJar(Path file, String name, String version, boolean hasNatives) {
 			boolean natives = zip.stream().anyMatch(e -> e.getName().matches(".*\\.(dll|so|dylib|jnilib)"));
 			return new PluginJar(file, map.get("name").toString(), String.valueOf(map.get("version")), natives);
 		} catch (org.yaml.snakeyaml.error.YAMLException | java.util.zip.ZipException e) {
-			throw new Stop("플러그인 정보를 읽을 수 없습니다: " + file.getFileName());
+			throw new Stop("Could not read the plugin information: " + file.getFileName());
 		}
 	}
 

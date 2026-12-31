@@ -125,7 +125,7 @@ final class PlayerRestore implements Listener, Tools.Tool {
 				String shown = folder == null ? name : Files.readString(folder.resolve("name"));
 				Bukkit.getScheduler().runTask(plugin, () -> {
 					if (timer.isCancelled() || !viewer.isOnline()) return;
-					if (saves.isEmpty()) viewer.sendMessage("§c" + shown + "님의 " + (folder == null ? "저장된 기록이 없습니다." : "그 시각이나 그 전에 저장된 기록이 없습니다."));
+					if (saves.isEmpty()) Words.tell(viewer, "§cNothing is saved for " + shown + (folder == null ? "." : " at or before that time."));
 					else viewer.openInventory(new RestoreGui(this, viewer, UUID.fromString(folder.getFileName().toString()), shown, saves).getInventory());
 				});
 			} catch (IOException | RuntimeException e) {
@@ -150,7 +150,7 @@ final class PlayerRestore implements Listener, Tools.Tool {
 	private void cannotRead(Player viewer, String what, Exception e) {
 		if (!plugin.isEnabled()) return;
 		plugin.getLogger().log(Level.SEVERE, "Could not read the saves: " + what, e);
-		viewer.sendMessage("§c기록을 읽지 못했습니다. 서버 로그를 확인해 주세요.");
+		Words.tell(viewer, "§cCould not read the saves. Check the server log.");
 	}
 
 	/** @return null when nothing is saved; a name that two accounts have had belongs to the one seen last */
@@ -201,7 +201,7 @@ final class PlayerRestore implements Listener, Tools.Tool {
 			if (save == null) {
 				Files.deleteIfExists(order);
 				plugin.getLogger().info(admin.getName() + " cancelled the restore of " + name);
-				admin.sendMessage("§a" + name + "님의 복구 예약을 취소했습니다.");
+				Words.tell(admin, "§aThe planned restore of " + name + " was cancelled.");
 				return;
 			}
 			var asked = new JsonObject();
@@ -213,16 +213,16 @@ final class PlayerRestore implements Listener, Tools.Tool {
 			Files.writeString(next, asked.toString());
 			Files.move(next, order, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 			plugin.getLogger().info(admin.getName() + " asked to restore " + name + " (" + part + ") from " + save);
-			admin.sendMessage("§a" + name + "님의 복구를 요청했습니다. §7접속 중이면 바로, 아니면 다음 접속 때 적용됩니다.");
+			Words.tell(admin, "§aThe restore of " + name + " was ordered. §7It happens now, or when they next join.");
 		} catch (IOException e) {
 			plugin.getLogger().log(Level.SEVERE, "Could not order the restore of " + name, e);
-			admin.sendMessage("§c복구를 요청하지 못했습니다. 서버 로그를 확인해 주세요.");
+			Words.tell(admin, "§cCould not order the restore. Check the server log.");
 		}
 	}
 
 	private static void tell(JsonObject order, String message) {
 		Player admin = order.has("by") ? Bukkit.getPlayerExact(order.get("by").getAsString()) : null;
-		if (admin != null) admin.sendMessage(message);
+		if (admin != null) Words.tell(admin, message);
 	}
 
 	/** A dead player's items lie on the ground, and what is given now would be dropped by the respawn. */
@@ -302,8 +302,8 @@ final class PlayerRestore implements Listener, Tools.Tool {
 			p.saveData();
 			String when = When.show(time(name));
 			plugin.getLogger().info("Restored " + p.getName() + " (" + part + ") from " + name);
-			p.sendMessage("§a관리자가 회원님을 §f" + when + "§a 상태로 복구했습니다.");
-			tell(wanted, "§a" + p.getName() + "님을 §f" + when + "§a 상태로 복구했습니다. §7직전 상태는 '복구하기 전' 기록에 있습니다.");
+			Words.tell(p, "§aAn admin restored you to §f" + when + "§a.");
+			tell(wanted, "§a" + p.getName() + " was restored to §f" + when + "§a. §7Their state from just before is in the record 'Before a restore'.");
 		} catch (IOException | ReflectiveOperationException | RuntimeException e) {
 			fail(p, order, asked, e);
 		}
@@ -316,7 +316,7 @@ final class PlayerRestore implements Listener, Tools.Tool {
 			JsonObject failed = JsonParser.parseString(asked).getAsJsonObject();
 			failed.addProperty("problem", e.getMessage() == null ? e.toString() : e.getMessage());
 			Files.writeString(order, failed.toString());
-			tell(failed, "§c" + p.getName() + "님을 복구하지 못했습니다: " + failed.get("problem").getAsString());
+			tell(failed, "§cCould not restore " + p.getName() + ": " + failed.get("problem").getAsString());
 		} catch (IOException | RuntimeException again) {
 			plugin.getLogger().log(Level.SEVERE, "Could not note the failure", again);
 		}

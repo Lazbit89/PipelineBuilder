@@ -9,8 +9,9 @@ import java.util.List;
 
 /** A command that exists only while its tool is on, for players with its permission. {@link Tools} tells the players of the change. */
 abstract class ToolCommand extends Command {
-	ToolCommand(String name, String description, String usage, String permission) {
-		super(name, description, usage, List.of());
+	/** @param korean another name for the same command */
+	ToolCommand(String name, String korean, String description, String usage, String permission) {
+		super(name, description, usage, List.of(korean));
 		setPermission(permission);
 	}
 
@@ -20,7 +21,9 @@ abstract class ToolCommand extends Command {
 
 	void remove() {
 		var known = Bukkit.getCommandMap().getKnownCommands();
-		for (String name : List.of(getName(), "servertools:" + getName())) if (known.get(name) == this) known.remove(name);
+		var names = new java.util.ArrayList<>(getAliases()); // before unregister forgets them
+		names.add(getName());
+		for (String name : names) for (String key : List.of(name, "servertools:" + name)) if (known.get(key) == this) known.remove(key);
 		unregister(Bukkit.getCommandMap());
 	}
 
@@ -28,7 +31,7 @@ abstract class ToolCommand extends Command {
 	public final boolean execute(CommandSender sender, String label, String[] args) {
 		if (!testPermission(sender)) return true;
 		if (sender instanceof Player player) run(player, args);
-		else sender.sendMessage("게임에 접속해서 써 주세요.");
+		else Words.tell(sender, "Use this in the game.");
 		return true;
 	}
 

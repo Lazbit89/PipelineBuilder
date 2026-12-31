@@ -3,7 +3,7 @@ package org.lazberry.rehearsal.engine;
 import java.nio.file.Path;
 
 public final class Main {
-	private static final String USAGE = "사용법: rehearse --config rehearsal.json --plugin 새버전.jar [--quick] [--allow-native] [--helper 도우미폴더 --server 서버ID]";
+	private static final String USAGE = "Usage: rehearse --config rehearsal.json --plugin new-version.jar [--quick] [--allow-native] [--helper helper-folder --server server-id]";
 
 	public static void main(String[] args) {
 		System.exit(args.length > 0 && (args[0].equals("deploy") || args[0].equals("revert")) ? deploy(args) : run(args));
@@ -16,13 +16,13 @@ public final class Main {
 			for (int i = 1; i + 1 < args.length; i += 2) values.put(args[i], args[i + 1]);
 			var helper = new HelperLink(Path.of(values.get("--helper")), values.get("--server"));
 			var config = Config.read(Path.of(values.get("--config")));
-			var times = new Deploy.Times(Integer.parseInt(values.getOrDefault("--notice", "30")), Integer.parseInt(values.getOrDefault("--start", "300")), Integer.parseInt(values.getOrDefault("--watch", "120")));
+			var times = new Deploy.Times(Integer.parseInt(values.getOrDefault("--notice", "30")), Integer.parseInt(values.getOrDefault("--start", "300")), Integer.parseInt(values.getOrDefault("--watch", "120")), "ko".equals(values.get("--language")));
 			var record = args[0].equals("deploy") ? Deploy.deploy(config, helper, values.get("--rehearsal"), times)
 					: Deploy.revert(config, helper, values.get("--deploy"), times);
 			System.out.println(record.outcome + (record.message == null ? "" : " " + record.message));
 			return record.outcome == Deploy.Outcome.DONE ? 0 : 1;
 		} catch (Stop e) {
-			System.out.println("중단: " + e.getMessage());
+			System.out.println("Stopped: " + e.getMessage());
 		} catch (Exception e) {
 			e.printStackTrace();
 		}
@@ -43,7 +43,7 @@ public final class Main {
 				case "--helper" -> helper = i + 1 < args.length ? Path.of(args[++i]) : null;
 				case "--server" -> server = i + 1 < args.length ? args[++i] : null;
 				default -> {
-					System.err.println("알 수 없는 옵션: " + args[i] + "\n" + USAGE);
+					System.err.println("Unknown option: " + args[i] + "\n" + USAGE);
 					return 3;
 				}
 			}
@@ -56,16 +56,16 @@ public final class Main {
 			var result = Rehearsal.run(quick ? Config.read(config).quick() : Config.read(config), plugin, allowNatives,
 					helper == null || server == null ? null : new HelperLink(helper.toAbsolutePath(), server), step -> System.out.println("· " + step));
 			Verdict verdict = result.verdict();
-			System.out.println("\n판정: " + verdict.level().label);
+			System.out.println("\nVerdict: " + verdict.level().label);
 			verdict.reasons().forEach(reason -> System.out.println("  - " + reason));
-			System.out.println("확인 못 함");
+			System.out.println("Not checked");
 			verdict.unchecked().forEach(line -> System.out.println("  - " + line));
-			System.out.println("자세한 결과: " + result.folder());
+			System.out.println("Details: " + result.folder());
 			return verdict.level().ordinal();
 		} catch (Stop e) {
-			System.err.println("중단: " + e.getMessage());
+			System.err.println("Stopped: " + e.getMessage());
 		} catch (Exception e) {
-			System.err.println("리허설 도구에 문제가 생겼습니다.");
+			System.err.println("The rehearsal tool had a problem.");
 			e.printStackTrace();
 		}
 		return 3;

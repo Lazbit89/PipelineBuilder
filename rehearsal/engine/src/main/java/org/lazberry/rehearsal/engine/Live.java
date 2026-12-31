@@ -31,7 +31,7 @@ final class Live implements AutoCloseable {
 			// Not ours to turn on again.
 			helper.order("thaw", "keep");
 			paused = false;
-			throw new Stop("월드 자동 저장이 이미 꺼져 있습니다. 다른 백업이 진행 중이면 끝난 뒤에 하고, 아니면 콘솔에 save-on을 입력한 뒤 다시 하세요.");
+			throw new Stop("World saving is already off. If another backup is running, wait for it; otherwise type save-on in the console and try again.");
 		}
 		from = end();
 		helper.order("send", "save-all flush");
@@ -41,7 +41,7 @@ final class Live implements AutoCloseable {
 	/** Throws when the server was restarted while it was copied. */
 	void check() throws Exception {
 		var now = helper.server();
-		if (!now.status().equals("ON") || now.startedAt() != startedAt) throw new Stop("복사하는 동안 서버가 꺼지거나 재시작되었습니다. 켜진 뒤에 다시 하세요.");
+		if (!now.status().equals("ON") || now.startedAt() != startedAt) throw new Stop("The server stopped or restarted while it was being copied. Try again when it is running.");
 	}
 
 	/** Lets the server save again, and makes sure that it does. */
@@ -57,7 +57,7 @@ final class Live implements AutoCloseable {
 				await(from, "Automatic saving is now enabled|Saving is already turned on", ANSWER_SECONDS);
 				break;
 			} catch (IOException | Stop e) {
-				if (attempt == 2) throw new Stop("월드 자동 저장이 다시 켜졌는지 확인하지 못했습니다. 콘솔에 save-on을 입력하세요.");
+				if (attempt == 2) throw new Stop("Could not tell whether world saving is on again. Type save-on in the console.");
 			}
 		}
 		paused = false;
@@ -73,7 +73,7 @@ final class Live implements AutoCloseable {
 			check();
 			Thread.sleep(200);
 		}
-		throw new Stop("서버가 " + seconds + "초 안에 저장 명령에 답하지 않았습니다.");
+		throw new Stop("The server did not answer the save command within " + seconds + " seconds.");
 	}
 
 	/** The server's own answer after that place, not a player who writes the same. */

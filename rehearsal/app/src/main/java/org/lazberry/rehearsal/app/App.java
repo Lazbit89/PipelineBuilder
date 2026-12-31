@@ -16,13 +16,13 @@ public final class App {
 	public static void main(String[] args) throws Exception {
 		Path home = Path.of(System.getProperty("user.home"), ".rehearsal");
 		try {
-			Path file = home.resolve("server.json");
-			var remote = new Remote(Settings.read(file));
+			var computers = new Computers(home.resolve("server.json"));
+			var remote = new Remote(computers.current());
 			var servers = new Servers(remote, jars("helper.jar", "{gson-*,server-tools}.jar"));
-			var session = new Session(remote, servers, jars("engine.jar", "{gson,snakeyaml}-*.jar"), file);
+			var session = new Session(remote, servers, jars("engine.jar", "{gson,snakeyaml}-*.jar"), computers);
 			var window = new AtomicReference<Process>();
 			// Edge stays in the background after its window closes, so the page says when it goes.
-			var web = new Web(session, servers, () -> {
+			var web = new Web(session, servers, computers, () -> {
 				if (window.get() != null) window.get().destroy();
 			});
 			if (args.length > 0 && args[0].equals("--serve")) {
@@ -42,7 +42,7 @@ public final class App {
 			web.stop();
 			System.exit(0);
 		} catch (Exception e) {
-			JOptionPane.showMessageDialog(null, e.getMessage() == null ? e.toString() : e.getMessage(), "배포 리허설", JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(null, e.getMessage() == null ? e.toString() : e.getMessage(), "Plugin Rehearsal", JOptionPane.ERROR_MESSAGE);
 			System.exit(1);
 		}
 	}

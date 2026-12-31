@@ -26,7 +26,7 @@ final class Hashes {
 		var digest = sha256();
 		try (var files = Files.walk(folder)) {
 			for (Path file : (Iterable<Path>) files.sorted()::iterator) {
-				if (Files.isSymbolicLink(file)) throw new Stop("폴더에 링크가 있어 백업할 수 없습니다: " + file);
+				if (Files.isSymbolicLink(file)) throw new Stop("The folder contains a link, so it cannot be backed up: " + file);
 				digest.update((folder.relativize(file) + "\0" + (Files.isDirectory(file) ? "" : file(file)) + "\0").getBytes(StandardCharsets.UTF_8));
 			}
 		}

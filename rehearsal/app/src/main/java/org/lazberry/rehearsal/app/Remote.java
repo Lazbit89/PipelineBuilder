@@ -27,7 +27,7 @@ final class Remote {
 
 	private Settings connected() throws IOException {
 		Settings now = settings;
-		if (now == null) throw new IOException("서버컴을 아직 연결하지 않았습니다.");
+		if (now == null) throw new IOException("The computer is not connected yet.");
 		return now;
 	}
 
@@ -104,9 +104,9 @@ final class Remote {
 
 	String problem(int code, String output) {
 		return switch (code) {
-			case 255 -> "서버컴(" + settings.ssh() + ")에 연결하지 못했습니다. 켜져 있는지 확인하세요.\n" + output.strip();
-			case 97 -> "서버컴에 리허설 폴더가 없습니다: " + settings.folder();
-			default -> "서버컴에서 명령이 실패했습니다 (" + code + ").\n" + output.strip();
+			case 255 -> "Could not connect to the computer (" + settings.ssh() + "). Check that it is on.\n" + output.strip();
+			case 97 -> "The rehearsal folder is missing on the computer: " + settings.folder();
+			default -> "A command failed on the computer (" + code + ").\n" + output.strip();
 		};
 	}
 

@@ -32,8 +32,8 @@ class VerdictTest {
 
 	@Test
 	void aBrokenBaselineIsNoVerdict() {
-		assertEquals(Verdict.Level.UNKNOWN, level(new Run("꺼짐", 0, null, List.of(), List.of(), List.of()), calm()));
-		assertEquals(Verdict.Level.DANGER, level(calm(), new Run("꺼짐", 0, null, List.of(), List.of(), List.of())));
+		assertEquals(Verdict.Level.UNKNOWN, level(new Run("stopped", 0, null, List.of(), List.of(), List.of()), calm()));
+		assertEquals(Verdict.Level.DANGER, level(calm(), new Run("stopped", 0, null, List.of(), List.of(), List.of())));
 	}
 
 	@Test

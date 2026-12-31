@@ -20,27 +20,27 @@ final class Preflight {
 	static void check(Config config, List<PluginJar> plugins, PluginJar candidate, boolean allowNatives, boolean running) throws IOException, InterruptedException {
 		Path server = config.serverFolder();
 		Path work = config.workFolder();
-		if (!Files.isRegularFile(server.resolve(config.jar()))) throw new Stop("서버 JAR이 없습니다: " + server.resolve(config.jar()));
-		if (!Files.isRegularFile(Path.of(config.java()))) throw new Stop("Java 실행 파일이 없습니다: " + config.java());
-		if (work.startsWith(server) || server.startsWith(work)) throw new Stop("작업 폴더는 서버 폴더와 분리되어 있어야 합니다.");
+		if (!Files.isRegularFile(server.resolve(config.jar()))) throw new Stop("The server JAR does not exist: " + server.resolve(config.jar()));
+		if (!Files.isRegularFile(Path.of(config.java()))) throw new Stop("The Java program does not exist: " + config.java());
+		if (work.startsWith(server) || server.startsWith(work)) throw new Stop("The work folder must be separate from the server folder.");
 
 		var sameName = plugins.stream().filter(plugin -> plugin.name().equals(candidate.name())).toList();
-		if (sameName.size() > 1) throw new Stop("같은 이름의 플러그인이 여러 개 있습니다: " + sameName.stream().map(plugin -> plugin.file().getFileName().toString()).toList());
+		if (sameName.size() > 1) throw new Stop("Several plugins have the same name: " + sameName.stream().map(plugin -> plugin.file().getFileName().toString()).toList());
 
 		var withNatives = new ArrayList<>(plugins);
 		withNatives.add(candidate);
 		var names = withNatives.stream().filter(PluginJar::hasNatives).map(PluginJar::name).distinct().toList();
 		if (!names.isEmpty() && !allowNatives)
-			throw new Stop("네이티브 코드가 든 플러그인이 있습니다: " + names + "\n이 코드가 직접 통신하면 막지 못합니다. 괜찮다면 --allow-native를 붙여 다시 실행하세요.");
+			throw new Stop("Some plugins contain native code: " + names + "\nIf that code connects on its own, it cannot be blocked. If that is fine, run again with --allow-native.");
 
 		long size = scan(server, running) + Databases.size(config);
 		Files.createDirectories(work);
 		long free = Files.getFileStore(work).getUsableSpace();
-		if (free < size * 3) throw new Stop("디스크 공간이 부족합니다. 필요: %dMB, 여유: %dMB".formatted(size * 3 >> 20, free >> 20));
+		if (free < size * 3) throw new Stop("Not enough disk space. Needed: %dMB, free: %dMB".formatted(size * 3 >> 20, free >> 20));
 
 		long memory = ((com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20;
 		long needed = config.maxHeapMb() + config.spareMemoryMb();
-		if (memory < needed) throw new Stop("메모리가 부족합니다. 필요: %dMB, 여유: %dMB".formatted(needed, memory));
+		if (memory < needed) throw new Stop("Not enough memory. Needed: %dMB, free: %dMB".formatted(needed, memory));
 	}
 
 	/** Refuses anything that would let the copy reach back into the original, and returns the folder's size. */
@@ -73,7 +73,7 @@ final class Preflight {
 						// Read as UTF-8 per line: the path may hold Korean letters.
 						String line = new String(lines[i].getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8).toLowerCase();
 						if (spellings.stream().anyMatch(line::contains))
-							throw new Stop("설정에 원본 서버의 절대 경로가 있어 복제본이 원본을 바꿀 수 있습니다: " + server.relativize(file) + " " + (i + 1) + "번째 줄");
+							throw new Stop("A settings file names the full path of the original server, so the clone could change the original: " + server.relativize(file) + ", line " + (i + 1) + "");
 					}
 				}
 				return FileVisitResult.CONTINUE;
@@ -86,13 +86,13 @@ final class Preflight {
 	}
 
 	private static Stop link(Path path) {
-		return new Stop("서버 폴더에 링크가 있어 복제본이 원본을 바꿀 수 있습니다: " + path);
+		return new Stop("The server folder contains a link, so the clone could change the original: " + path);
 	}
 
 	/** Minecraft holds this lock for as long as the world is open. */
 	private static void checkStopped(Path lock) throws IOException {
 		try (var channel = FileChannel.open(lock, StandardOpenOption.WRITE); var held = channel.tryLock()) {
-			if (held == null) throw new Stop("이 앱이 켜지 않은 서버가 켜져 있습니다 (MCSManager 등). 그쪽에서 끈 뒤 앱에서 켜거나, 꺼진 채로 다시 하세요.");
+			if (held == null) throw new Stop("The server is running, but not from this app (MCSManager, for example). Stop it there, then start it here or rehearse it while it is off.");
 		}
 	}
 

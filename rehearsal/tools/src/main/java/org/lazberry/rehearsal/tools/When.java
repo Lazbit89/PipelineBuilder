@@ -9,12 +9,12 @@ import java.time.format.DateTimeFormatter;
 /** Times as admins read and type them, in the server's time zone. */
 final class When {
 	static final ZoneId ZONE = ZoneId.systemDefault();
-	private static final DateTimeFormatter SHOWN = DateTimeFormatter.ofPattern("M월 d일 HH:mm").withZone(ZONE);
+	private static final DateTimeFormatter SHOWN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZONE);
 
 	static String show(long millis) { return SHOWN.format(Instant.ofEpochMilli(millis)); }
 
 	/**
-	 * The last millisecond of what was typed: "12-24" is that whole day, "16" or "16시" that hour, "16:30" that minute.
+	 * The last millisecond of what was typed: "12-24" is that whole day, "16" (or "16시") that hour, "16:30" that minute.
 	 * Without a year it is the last such day that is not in the future.
 	 * @param time may be null
 	 * @throws IllegalArgumentException when it is not a date or time

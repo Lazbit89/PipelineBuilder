@@ -45,12 +45,12 @@ final class Tools {
 
 	void turn(String tool, boolean on, Path jar) throws IOException {
 		if (on) {
-			if (!Files.exists(plugins.resolveSibling("server.properties"))) throw new IOException("이 기능은 Paper 서버에서만 쓸 수 있습니다.");
+			if (!Files.exists(plugins.resolveSibling("server.properties"))) throw new IOException("This feature only works on Paper servers.");
 			Files.createDirectories(data);
 			if (tool.equals("playerRestore")) try (var jars = Files.newDirectoryStream(plugins, "*.jar")) {
 				for (Path other : jars)
 					if (SYNC.matcher(other.getFileName().toString()).matches())
-						throw new IOException("인벤토리를 동기화하는 플러그인과 함께 쓸 수 없습니다: " + other.getFileName() + "\nHuskSync만 지원합니다.");
+						throw new IOException("This cannot be used together with a plugin that syncs inventories: " + other.getFileName() + "\nOnly HuskSync is supported.");
 			}
 			install(jar);
 		} else if (!Files.exists(data)) return;

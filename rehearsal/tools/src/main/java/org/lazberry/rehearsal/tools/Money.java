@@ -15,13 +15,13 @@ final class Money {
 
 	static void set(OfflinePlayer player, double to) throws ReflectiveOperationException {
 		Double now = of(player);
-		if (now == null) throw new IllegalStateException("서버에 돈 플러그인(Vault)이 없습니다.");
+		if (now == null) throw new IllegalStateException("The server has no money plugin (Vault).");
 		if (now == to) return;
 		for (Class<?> service : Bukkit.getServicesManager().getKnownServices()) {
 			if (!service.getName().equals("net.milkbowl.vault.economy.Economy")) continue;
 			Object answer = service.getMethod(now < to ? "depositPlayer" : "withdrawPlayer", OfflinePlayer.class, double.class)
 					.invoke(Bukkit.getServicesManager().load(service), player, Math.abs(to - now));
-			if (!(boolean) answer.getClass().getMethod("transactionSuccess").invoke(answer)) throw new IllegalStateException("돈 플러그인이 거절했습니다.");
+			if (!(boolean) answer.getClass().getMethod("transactionSuccess").invoke(answer)) throw new IllegalStateException("The money plugin refused.");
 		}
 	}
 

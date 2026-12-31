@@ -25,7 +25,7 @@ public record Config(String server, String java, String jar, List<String> jvmArg
 
 	private static String secret(String variable) {
 		String value = System.getenv(variable);
-		if (value == null) throw new Stop("환경 변수 " + variable + "에 비밀번호를 넣고 실행하세요.");
+		if (value == null) throw new Stop("Put the password into the environment variable " + variable + " and run it again.");
 		return value;
 	}
 
@@ -46,23 +46,23 @@ public record Config(String server, String java, String jar, List<String> jvmArg
 		try {
 			config = new Gson().fromJson(Files.readString(file), Config.class);
 		} catch (JsonParseException e) {
-			throw new Stop("설정 파일을 읽을 수 없습니다: " + e.getMessage());
+			throw new Stop("Could not read the settings file: " + e.getMessage());
 		}
 		if (config == null || config.server == null || config.java == null || config.jar == null || config.jvmArgs == null || config.work == null)
-			throw new Stop("설정 파일에 server, java, jar, jvmArgs, work가 모두 있어야 합니다.");
+			throw new Stop("The settings file needs server, java, jar, jvmArgs and work.");
 		if (config.mysql != null) {
 			MySql mysql = config.mysql;
 			if (mysql.address == null || mysql.user == null || mysql.passwordEnv == null || mysql.databases == null || mysql.databases.isEmpty()
 					|| mysql.mysqld == null || mysql.mysql == null || mysql.mysqldump == null)
-				throw new Stop("mysql 설정에 address, user, passwordEnv, databases, mysqld, mysql, mysqldump가 모두 있어야 합니다.");
-			if (!mysql.address.matches(ADDRESS)) throw new Stop("MySQL 주소는 호스트:포트 형식이어야 합니다: " + mysql.address);
+				throw new Stop("The mysql settings need address, user, passwordEnv, databases, mysqld, mysql and mysqldump.");
+			if (!mysql.address.matches(ADDRESS)) throw new Stop("The MySQL address must be host:port: " + mysql.address);
 			for (String name : mysql.databases)
-				if (!name.matches("[A-Za-z0-9_-]+")) throw new Stop("DB 이름에 쓸 수 없는 글자가 있습니다: " + name);
+				if (!name.matches("[A-Za-z0-9_-]+")) throw new Stop("A database name has characters that cannot be used: " + name);
 		}
 		if (config.redis != null) {
 			if (config.redis.address == null || config.redis.server == null || config.redis.cli == null)
-				throw new Stop("redis 설정에 address, server, cli가 모두 있어야 합니다.");
-			if (!config.redis.address.matches(ADDRESS)) throw new Stop("Redis 주소는 호스트:포트 형식이어야 합니다: " + config.redis.address);
+				throw new Stop("The redis settings need address, server and cli.");
+			if (!config.redis.address.matches(ADDRESS)) throw new Stop("The Redis address must be host:port: " + config.redis.address);
 		}
 		return config;
 	}
@@ -87,9 +87,9 @@ public record Config(String server, String java, String jar, List<String> jvmArg
 					default -> number / 1048576;
 				};
 			} catch (RuntimeException e) {
-				throw new Stop("-Xmx 값을 읽을 수 없습니다: " + arg);
+				throw new Stop("Could not read the -Xmx value: " + arg);
 			}
 		}
-		throw new Stop("jvmArgs에 -Xmx가 있어야 합니다. 메모리가 충분한지 확인할 때 씁니다.");
+		throw new Stop("jvmArgs needs -Xmx. It is used to check that there is enough memory.");
 	}
 }

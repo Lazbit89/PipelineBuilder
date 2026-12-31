@@ -6,11 +6,11 @@ description: The optional tools of the server app. They are switched on and off 
 softdepend: [Vault, HuskSync]
 permissions:
   servertools.restore:
-    description: 플레이어 기록을 보고 되돌립니다. (/복구)
+    description: See the saves of players and restore them (/restore)
     default: op
   servertools.inventory:
-    description: 접속자의 인벤토리와 엔더 상자를 봅니다. (/인벤토리)
+    description: See the inventory and ender chest of someone online (/inventory)
     default: op
   servertools.moderate:
-    description: 추방, 밴, 밴 해제를 합니다. 이 권한이 있는 사람은 추방이나 밴을 당하지 않습니다. (/관리)
+    description: Kick, ban and unban. Whoever has this cannot be kicked or banned (/manage)
     default: op

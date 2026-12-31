@@ -10,14 +10,14 @@ import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-/** /복구 &lt;닉네임&gt; [날짜] [시각]: opens the saves of a player, online or not. Registered only while the tool is on. */
+/** /restore &lt;player&gt; [date] [time]: opens the saves of a player, online or not. Registered only while the tool is on. */
 final class RestoreCommand extends ToolCommand {
 	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("MM-dd");
 
 	private final PlayerRestore tool;
 
 	RestoreCommand(PlayerRestore tool) {
-		super("복구", "플레이어를 예전 상태로 되돌립니다.", "/복구 <닉네임> [날짜] [시각]", "servertools.restore");
+		super("restore", "복구", "Takes a player back to an earlier state.", "/restore <player> [date] [time]", "servertools.restore");
 		this.tool = tool;
 	}
 
@@ -27,7 +27,7 @@ final class RestoreCommand extends ToolCommand {
 			if (args.length < 1 || args.length > 3) throw new IllegalArgumentException();
 			tool.show(viewer, args[0], args.length == 1 ? Long.MAX_VALUE : When.until(args[1], args.length > 2 ? args[2] : null, LocalDate.now(When.ZONE)));
 		} catch (IllegalArgumentException e) {
-			viewer.sendMessage("§c사용법: /복구 <닉네임> [날짜] [시각] §7(예: /복구 Steve 12-24 16시, /복구 Steve 12-24 16:30)");
+			Words.tell(viewer, "§cUsage: /restore <player> [date] [time] §7(for example /restore Steve 12-24 16:30)");
 		}
 	}
 
@@ -37,7 +37,7 @@ final class RestoreCommand extends ToolCommand {
 		Stream<String> all = switch (args.length) {
 			case 1 -> Bukkit.getOnlinePlayers().stream().map(Player::getName);
 			case 2 -> IntStream.rangeClosed(0, PlayerRestore.KEEP_DAYS).mapToObj(i -> LocalDate.now(When.ZONE).minusDays(i).format(DAY));
-			case 3 -> IntStream.range(0, 24).mapToObj(hour -> hour + "시");
+			case 3 -> IntStream.range(0, 24).mapToObj(hour -> "%02d:00".formatted(hour));
 			default -> Stream.empty();
 		};
 		return all.filter(s -> s.toLowerCase().startsWith(args[args.length - 1].toLowerCase())).toList();

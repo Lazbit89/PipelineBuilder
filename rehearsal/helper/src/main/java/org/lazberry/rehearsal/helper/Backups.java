@@ -102,13 +102,13 @@ final class Backups {
 	/** The user's own. */
 	void now() throws IOException {
 		idle();
-		if (server.alive() && server.status() != GameServer.Status.ON) throw new IOException("서버가 켜지거나 꺼지는 중입니다. 끝난 뒤에 하세요.");
+		if (server.alive() && server.status() != GameServer.Status.ON) throw new IOException("The server is starting or stopping. Try again when it is done.");
 		begin("manual");
 	}
 
 	private void idle() throws IOException {
-		if (job != null) throw new IOException(restoring() ? "백업을 되돌리는 중입니다. 끝난 뒤에 하세요." : "백업하는 중입니다. 끝난 뒤에 하세요.");
-		if (server.busy()) throw new IOException("배포가 진행 중입니다. 끝난 뒤에 하세요.");
+		if (job != null) throw new IOException(restoring() ? "A backup is being restored. Try again when it is done." : "A backup is being made. Try again when it is done.");
+		if (server.busy()) throw new IOException("A deploy is running. Try again when it is done.");
 	}
 
 	private void begin(String cause) {
@@ -124,7 +124,7 @@ final class Backups {
 			try {
 				work.run();
 			} catch (IOException | InterruptedException | RuntimeException e) {
-				problem = (name.equals("backup") ? "백업하지 못했습니다. " : "되돌리지 못했습니다. ") + (e.getMessage() == null ? e.toString() : e.getMessage());
+				problem = (name.equals("backup") ? "Could not make the backup. " : "Could not restore the backup. ") + (e.getMessage() == null ? e.toString() : e.getMessage());
 				retryAt = System.currentTimeMillis() + RETRY;
 			} finally {
 				job = null;
@@ -184,7 +184,7 @@ final class Backups {
 
 	private void space(long megabytes) throws IOException {
 		long free = Files.getFileStore(home).getUsableSpace() >> 20;
-		if (free < megabytes + SPARE_MB) throw new IOException("서버컴의 남은 공간이 부족합니다. 필요한 공간 %,dMB, 남은 공간 %,dMB".formatted(megabytes + SPARE_MB, free));
+		if (free < megabytes + SPARE_MB) throw new IOException("Not enough free space on the computer. Needed: %,dMB, free: %,dMB".formatted(megabytes + SPARE_MB, free));
 	}
 
 	private static long megabytes(Path folder) throws IOException {
@@ -208,7 +208,7 @@ final class Backups {
 	private void same(boolean on, long startedAt) throws IOException {
 		synchronized (lock) {
 			if (on != server.alive() || server.startedAt() != startedAt || on && server.status() != GameServer.Status.ON)
-				throw new IOException("백업하는 동안 서버가 켜지거나 꺼져서 그만두었습니다.");
+				throw new IOException("The backup was given up because the server started or stopped meanwhile.");
 		}
 	}
 
@@ -237,7 +237,7 @@ final class Backups {
 			synchronized (lock) {
 				server.thaw(false);
 			}
-			throw new IOException("월드 자동 저장이 이미 꺼져 있습니다. 다른 백업이 진행 중이 아니면 콘솔에 save-on을 입력하세요.");
+			throw new IOException("World saving is already off. If no other backup is running, type save-on in the console.");
 		}
 		synchronized (lock) {
 			from = server.consoleEnd();
@@ -261,7 +261,7 @@ final class Backups {
 			synchronized (lock) {
 				if (!server.alive() || server.startedAt() != startedAt || server.status() != GameServer.Status.ON) return;
 			}
-			throw new IOException("월드 자동 저장이 다시 켜졌는지 확인하지 못했습니다. 콘솔에 save-on을 입력하세요.");
+			throw new IOException("Could not tell whether world saving is on again. Type save-on in the console.");
 		}
 	}
 
@@ -277,7 +277,7 @@ final class Backups {
 			if (found.find()) return found.group(1);
 			same(true, startedAt);
 		}
-		throw new IOException("서버가 " + seconds + "초 안에 저장 명령에 답하지 않았습니다.");
+		throw new IOException("The server did not answer the save command within " + seconds + " seconds.");
 	}
 
 	/** Checks what it can right away. The present folder is moved aside, never deleted. */
@@ -285,7 +285,7 @@ final class Backups {
 		idle();
 		var packed = PACKED.matcher(name);
 		Path from = item(name), folder = Path.of(server.entry.folder());
-		if (server.alive()) throw new IOException("서버를 끈 뒤에 되돌릴 수 있습니다.");
+		if (server.alive()) throw new IOException("Stop the server before you restore a backup.");
 		GameServer.checkUnused(folder);
 		if (packed.matches()) space(Long.parseLong(packed.group(3)));
 		run("restore", () -> {
@@ -295,10 +295,10 @@ final class Backups {
 				if (Files.exists(next)) delete(next);
 				Files.createDirectory(next);
 				tar(List.of("--extract", "--preserve-permissions", "--file=" + from, "--directory=" + next), () -> {});
-				if (!Files.exists(next.resolve("server.properties")) && !Files.exists(next.resolve("velocity.toml"))) throw new IOException("백업에 서버 파일이 없습니다.");
+				if (!Files.exists(next.resolve("server.properties")) && !Files.exists(next.resolve("velocity.toml"))) throw new IOException("There are no server files in this backup.");
 			}
 			synchronized (lock) {
-				if (server.alive()) throw new IOException("되돌리는 동안 서버가 켜졌습니다.");
+				if (server.alive()) throw new IOException("The server started while the backup was being restored.");
 				GameServer.checkUnused(folder);
 				Path aside = home.resolve(System.currentTimeMillis() + "-before");
 				Files.move(folder, aside);
@@ -320,7 +320,7 @@ final class Backups {
 
 	/** By its exact name only, so nothing outside our folder can be meant. */
 	private Path item(String name) throws IOException {
-		if (!PACKED.matcher(name).matches() && !BEFORE.matcher(name).matches() || !Files.exists(home.resolve(name))) throw new IOException("없는 백업입니다.");
+		if (!PACKED.matcher(name).matches() && !BEFORE.matcher(name).matches() || !Files.exists(home.resolve(name))) throw new IOException("There is no such backup.");
 		return home.resolve(name);
 	}
 

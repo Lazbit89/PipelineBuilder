@@ -88,8 +88,8 @@ final class Helper {
 
 	private synchronized Object locked(JsonObject request) throws IOException {
 		String op = text(request, "op");
-		if (ALONE.contains(op) && !request.has("deploy") && server(request).busy()) throw new IOException("배포가 진행 중입니다. 끝난 뒤에 하세요.");
-		if (ALONE.contains(op) && backups(server(request)).restoring()) throw new IOException("백업을 되돌리는 중입니다. 끝난 뒤에 하세요.");
+		if (ALONE.contains(op) && !request.has("deploy") && server(request).busy()) throw new IOException("A deploy is running. Try again when it is done.");
+		if (ALONE.contains(op) && backups(server(request)).restoring()) throw new IOException("A backup is being restored. Try again when it is done.");
 		switch (op) {
 			case "state" -> {
 				var server = servers.get(text(request, "id"));
@@ -108,8 +108,8 @@ final class Helper {
 			case "folders" -> { return folders(Path.of(text(request, "path"))); }
 			case "remove" -> {
 				var server = server(request);
-				if (server.alive()) throw new IOException("서버를 끈 뒤에 뺄 수 있습니다.");
-				if (backups(server).job() != null) throw new IOException("백업하는 중입니다. 끝난 뒤에 뺄 수 있습니다.");
+				if (server.alive()) throw new IOException("Stop the server before you remove it.");
+				if (backups(server).job() != null) throw new IOException("A backup is being made. You can remove the server when it is done.");
 				servers.remove(server.entry.id());
 				backups.remove(server.entry.id());
 				save();
@@ -127,9 +127,9 @@ final class Helper {
 			}
 			case "backupPlan" -> {
 				String hours = text(request, "hours"), keep = text(request, "keep");
-				if (!hours.matches("\\d{1,3}") || !keep.matches("\\d{1,3}") || Integer.parseInt(hours) == 0 || Integer.parseInt(keep) == 0) throw new IOException("백업 간격과 개수는 1 이상이어야 합니다.");
+				if (!hours.matches("\\d{1,3}") || !keep.matches("\\d{1,3}") || Integer.parseInt(hours) == 0 || Integer.parseInt(keep) == 0) throw new IOException("The time between backups and the number to keep must be at least 1.");
 				var server = server(request);
-				if (server.entry.backupHours() == 0) throw new IOException("자동 백업이 꺼져 있습니다.");
+				if (server.entry.backupHours() == 0) throw new IOException("Automatic backups are off.");
 				server.entry = server.entry.backups(Integer.parseInt(hours), Integer.parseInt(keep));
 				save();
 			}
@@ -138,12 +138,12 @@ final class Helper {
 			case "restoreBackup" -> backups(server(request)).restore(text(request, "what"));
 			case "deleteBackup" -> backups(server(request)).delete(text(request, "what"));
 			case "tool" -> {
-				if (!Tools.ALL.contains(text(request, "tool"))) throw new IOException("모르는 기능입니다: " + text(request, "tool"));
+				if (!Tools.ALL.contains(text(request, "tool"))) throw new IOException("Unknown feature: " + text(request, "tool"));
 				new Tools(server(request).entry.folder()).turn(text(request, "tool"), request.get("on").getAsBoolean(), TOOLS);
 			}
 			case "performance" -> {
 				String hours = text(request, "hours");
-				if (!hours.matches("\\d{1,3}")) throw new IOException("모르는 요청입니다: " + op);
+				if (!hours.matches("\\d{1,3}")) throw new IOException("Unknown request: " + op);
 				return Performance.read(new Tools(server(request).entry.folder()).performance(), Integer.parseInt(hours), System.currentTimeMillis());
 			}
 			case "config" -> { return server(request).config(); }
@@ -152,7 +152,7 @@ final class Helper {
 			case "deploy", "revert" -> deploy(op, server(request), request);
 			case "free" -> server(request).checkFree();
 			case "freeze" -> {
-				if (!text(request, "line").matches("\\d{1,9}")) throw new IOException("모르는 요청입니다: " + op);
+				if (!text(request, "line").matches("\\d{1,9}")) throw new IOException("Unknown request: " + op);
 				server(request).freeze(Long.parseLong(text(request, "line")));
 			}
 			case "thaw" -> server(request).thaw(!text(request, "line").equals("keep"));
@@ -161,7 +161,7 @@ final class Helper {
 			case "restart" -> server(request).stop(true);
 			case "kill" -> server(request).kill();
 			case "send" -> server(request).send(text(request, "line"));
-			default -> throw new IOException("모르는 요청입니다: " + op);
+			default -> throw new IOException("Unknown request: " + op);
 		}
 		return "";
 	}
@@ -172,7 +172,7 @@ final class Helper {
 
 	private GameServer server(JsonObject request) throws IOException {
 		var server = servers.get(text(request, "id"));
-		if (server == null) throw new IOException("등록되지 않은 서버입니다.");
+		if (server == null) throw new IOException("This server is not registered.");
 		return server;
 	}
 
@@ -193,21 +193,21 @@ final class Helper {
 
 	static String name(JsonObject from) throws IOException {
 		String name = text(from, "name").strip();
-		if (name.isEmpty() || name.length() > 60) throw new IOException("이름을 60자 이내로 적어 주세요.");
+		if (name.isEmpty() || name.length() > 60) throw new IOException("Enter a name of up to 60 characters.");
 		return name;
 	}
 
 	private String add(JsonObject request) throws IOException {
 		String name = name(request), command = text(request, "command").strip(), stop = text(request, "stop").strip();
 		Path path = Path.of(text(request, "folder").strip());
-		if (!path.isAbsolute() || !Files.isDirectory(path)) throw new IOException("서버컴에 없는 폴더입니다: " + path);
-		if (GameServer.words(command).isEmpty()) throw new IOException("시작 명령을 적어 주세요.");
+		if (!path.isAbsolute() || !Files.isDirectory(path)) throw new IOException("This folder does not exist on the computer: " + path);
+		if (GameServer.words(command).isEmpty()) throw new IOException("Enter a start command.");
 		return register(name, path, command, stop.isEmpty() ? "stop" : stop, false);
 	}
 
 	private String register(String name, Path folder, String command, String stop, boolean autoRestart) throws IOException {
 		String real = folder.toRealPath().toString();
-		if (servers.values().stream().anyMatch(other -> other.entry.folder().equals(real))) throw new IOException("이미 등록한 폴더입니다: " + real);
+		if (servers.values().stream().anyMatch(other -> other.entry.folder().equals(real))) throw new IOException("This folder is already registered: " + real);
 		var entry = new GameServer.Entry(UUID.randomUUID().toString(), name, real, command, stop, autoRestart, 0, 0);
 		servers.put(entry.id(), new GameServer(entry, run(entry.id())));
 		save();
@@ -216,18 +216,18 @@ final class Helper {
 
 	/** Checks everything it can right away; the rest goes on without the app and shows in the state. */
 	private void create(JsonObject request) throws IOException {
-		if (making != null && making.problem == null && making.id == null) throw new IOException("다른 서버를 만드는 중입니다. 끝난 뒤에 만드세요.");
+		if (making != null && making.problem == null && making.id == null) throw new IOException("Another server is being created. Try again when it is done.");
 		var order = Maker.Order.read(request, totalMemoryMb());
 		boolean autoRestart = text(request, "autoRestart").equals("true");
 		var wanted = Tools.ALL.stream().filter(tool -> order.paper() && text(request, tool).equals("true")).toList();
 		for (var other : servers.values())
-			if (order.folder().startsWith(other.entry.folder())) throw new IOException("다른 서버의 폴더 안입니다: " + other.entry.name());
+			if (order.folder().startsWith(other.entry.folder())) throw new IOException("This is inside the folder of another server: " + other.entry.name());
 		checkPort(order.port(), null);
-		making = new Making(order.name(), "버전 확인", 0, null, null);
+		making = new Making(order.name(), "Checking the version", 0, null, null);
 		Path jar = folder.resolve("new-server.jar");
 		Thread.ofPlatform().daemon().start(() -> {
 			try {
-				String java = maker.fetch(order, jar, percent -> making = new Making(order.name(), "서버 파일 받기", percent, null, null));
+				String java = maker.fetch(order, jar, percent -> making = new Making(order.name(), "Downloading the server", percent, null, null));
 				synchronized (this) {
 					Maker.build(order, jar);
 					for (String tool : wanted) new Tools(order.folder().toString()).turn(tool, true, TOOLS);
@@ -237,7 +237,7 @@ final class Helper {
 						made.entry = made.entry.backups(Backups.HOURS, Backups.KEEP);
 						save();
 					}
-					making = new Making(order.name(), "완료", 100, null, id);
+					making = new Making(order.name(), "Done", 100, null, id);
 				}
 			} catch (IOException | RuntimeException e) {
 				making = new Making(order.name(), making.step, making.percent, e.getMessage() == null ? e.toString() : e.getMessage(), null);
@@ -251,7 +251,7 @@ final class Helper {
 	private void checkPort(int port, GameServer own) throws IOException {
 		for (var other : servers.values()) {
 			var address = other == own ? null : GameServer.address(Path.of(other.entry.folder()));
-			if (address != null && address.getPort() == port) throw new IOException(other.entry.name() + " 서버가 이미 쓰는 포트입니다: " + port);
+			if (address != null && address.getPort() == port) throw new IOException(other.entry.name() + " already uses this port: " + port);
 		}
 	}
 
@@ -259,8 +259,8 @@ final class Helper {
 	private void configure(GameServer server, JsonObject request) throws IOException {
 		int port = 0;
 		String command = server.entry.command();
-		if (request.has("memory")) command = Config.memory(command, Maker.Order.number(request, "memory", "메모리(GB)", 1, (int) Math.max(1, totalMemoryMb() >> 10)));
-		if (request.has("port")) checkPort(port = Maker.Order.number(request, "port", "포트", 1024, 65535), server);
+		if (request.has("memory")) command = Config.memory(command, Maker.Order.number(request, "memory", "Memory (GB)", 1, (int) Math.max(1, totalMemoryMb() >> 10)));
+		if (request.has("port")) checkPort(port = Maker.Order.number(request, "port", "Port", 1024, 65535), server);
 		server.configure(port, request.has("values") ? request.getAsJsonObject("values") : new JsonObject());
 		server.entry = server.entry.command(command);
 		save();
@@ -310,14 +310,14 @@ final class Helper {
 			if (text(config, "server").equals(entry.folder()))
 				return new Plan("config.json", text(config, "work"), plugins, config.has("mysql") || config.has("redis"), null);
 		}
-		if (!Files.exists(server.resolve("server.properties"))) return no(plugins, "Velocity 같은 프록시 서버는 아직 리허설할 수 없습니다.");
+		if (!Files.exists(server.resolve("server.properties"))) return no(plugins, "Proxies such as Velocity cannot be rehearsed yet.");
 		var words = GameServer.words(entry.command());
 		int jar = words.indexOf("-jar");
 		if (jar < 1 || jar + 1 >= words.size() || !words.getFirst().matches("(.*/)?java"))
-			return no(plugins, "시작 명령이 java로 시작하고 -jar가 있어야 리허설할 수 있습니다.\n지금 명령: " + entry.command());
-		if (words.stream().noneMatch(word -> word.startsWith("-Xmx"))) return no(plugins, "시작 명령에 -Xmx로 최대 메모리를 적어야 리허설할 수 있습니다.\n지금 명령: " + entry.command());
+			return no(plugins, "A rehearsal needs a start command that begins with java and has -jar.\nCurrent command: " + entry.command());
+		if (words.stream().noneMatch(word -> word.startsWith("-Xmx"))) return no(plugins, "A rehearsal needs a memory limit (-Xmx) in the start command.\nCurrent command: " + entry.command());
 		Path java = java(words.getFirst());
-		if (java == null) return no(plugins, "Java를 찾지 못했습니다: " + words.getFirst());
+		if (java == null) return no(plugins, "Java was not found: " + words.getFirst());
 		// shortcut: databases are blocked but not copied for servers without their own config.json; add a settings page before 1.0.
 		String work = lab.resolve("work-" + entry.id()).toString();
 		Path file = run(entry.id()).resolve("rehearsal.json");
@@ -348,12 +348,13 @@ final class Helper {
 		var plan = rehearsal(server.entry);
 		if (plan.config() == null) throw new IOException(plan.problem());
 		String engine = text(request, "engine"), what = text(request, "what");
-		if (!engine.matches("engine-[0-9a-f]{16}") || !what.matches("\\d{8}-\\d{6}-\\d{3}")) throw new IOException("없는 기록입니다.");
+		if (!engine.matches("engine-[0-9a-f]{16}") || !what.matches("\\d{8}-\\d{6}-\\d{3}")) throw new IOException("There is no such record.");
 		var command = new ArrayList<>(List.of("setsid", "bash", "-c", "umask 022; [ \"$1\" = config.json ] && [ -f env.sh ] && . ./env.sh; engine=$2; shift 2; exec java -Dstdout.encoding=UTF-8 -Dfile.encoding=UTF-8 -cp \"$engine/*\" org.lazberry.rehearsal.engine.Main \"$@\"",
 				"deploy", plan.config(), engine, op, "--config", plan.config(), "--helper", folder.toString(), "--server", server.entry.id(),
 				op.equals("deploy") ? "--rehearsal" : "--deploy", what));
 		for (String time : List.of("notice", "start", "watch"))
 			if (text(request, time).matches("\\d{1,3}")) command.addAll(List.of("--" + time, text(request, time)));
+		if (text(request, "language").matches("[a-z]{2}")) command.addAll(List.of("--language", text(request, "language")));
 		Path log = run(server.entry.id()).resolve("deploy.log");
 		var process = new ProcessBuilder(command).directory(folder.getParent().toFile()).redirectInput(new java.io.File("/dev/null"))
 				.redirectErrorStream(true).redirectOutput(log.toFile()).start();
@@ -361,7 +362,7 @@ final class Helper {
 		// A refusal comes within moments and leaves no record that could show it.
 		try {
 			if (process.waitFor(3, TimeUnit.SECONDS) && process.exitValue() == 3)
-				throw new IOException(Files.readString(log).strip().replaceFirst("^중단: ", ""));
+				throw new IOException(Files.readString(log).strip().replaceFirst("^Stopped: ", ""));
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		}

@@ -8,16 +8,16 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.util.Objects;
 
-/** /인벤토리 &lt;닉네임&gt;: what a player holds right now, to look at only. */
+/** /inventory &lt;player&gt;: what a player holds right now, to look at only. */
 final class InventoryView implements Tools.Tool {
 	private final BukkitTask timer;
-	private final ToolCommand command = new ToolCommand("인벤토리", "접속자의 인벤토리와 엔더 상자를 봅니다.", "/인벤토리 <닉네임>", "servertools.inventory") {
+	private final ToolCommand command = new ToolCommand("inventory", "인벤토리", "Shows the inventory and ender chest of someone online.", "/inventory <player>", "servertools.inventory") {
 		@Override
 		void run(Player viewer, String[] args) {
 			Player target = args.length == 1 ? Bukkit.getPlayerExact(args[0]) : null;
-			if (args.length != 1) viewer.sendMessage("§c사용법: /인벤토리 <닉네임>");
-			else if (target == null) viewer.sendMessage("§c" + args[0] + "님은 접속 중이 아닙니다.");
-			else viewer.openInventory(new View(target).getInventory());
+			if (args.length != 1) Words.tell(viewer, "§cUsage: /inventory <player>");
+			else if (target == null) Words.tell(viewer, "§c" + args[0] + " is not online.");
+			else viewer.openInventory(new View(viewer, target).getInventory());
 		}
 	};
 
@@ -40,15 +40,15 @@ final class InventoryView implements Tools.Tool {
 		private final Player target;
 		private boolean ender;
 
-		View(Player target) {
-			super(target.getName() + "님의 인벤토리");
+		View(Player viewer, Player target) {
+			super(viewer, "Inventory of " + target.getName());
 			this.target = target;
 			show();
 		}
 
 		void show() {
 			if (!target.isOnline()) {
-				window.getViewers().forEach(viewer -> viewer.sendMessage("§e" + target.getName() + "님이 나갔습니다."));
+				window.getViewers().forEach(viewer -> Words.tell(viewer, "§e" + target.getName() + " has left."));
 				close();
 				return;
 			}
@@ -56,9 +56,9 @@ final class InventoryView implements Tools.Tool {
 				ItemStack now = item(slot);
 				if (!Objects.equals(window.getItem(slot), now)) window.setItem(slot, now);
 			}
-			window.setItem(SWITCH, ender ? button(Material.CHEST, "§f인벤토리 보기") : button(Material.ENDER_CHEST, "§f엔더 상자 보기"));
-			window.setItem(ABOUT, button(Material.PLAYER_HEAD, "§e" + target.getName(), "§7레벨: §f" + target.getLevel(),
-					"§7체력: §f" + (int) Math.ceil(target.getHealth()), "§7배고픔: §f" + target.getFoodLevel()));
+			window.setItem(SWITCH, ender ? button(Material.CHEST, "§fShow inventory") : button(Material.ENDER_CHEST, "§fShow ender chest"));
+			window.setItem(ABOUT, button(Material.PLAYER_HEAD, "§e" + target.getName(), "§7Level: §f" + target.getLevel(),
+					"§7Health: §f" + (int) Math.ceil(target.getHealth()), "§7Food: §f" + target.getFoodLevel()));
 		}
 
 		private ItemStack item(int slot) {
@@ -68,7 +68,7 @@ final class InventoryView implements Tools.Tool {
 			} else {
 				int real = realSlot(slot);
 				if (real >= 0) item = target.getInventory().getItem(real);
-				else if (slot == 40) return button(Material.GRAY_STAINED_GLASS_PANE, "§7위 줄은 단축바, 아래는 투구, 갑옷, 바지, 신발, 왼손");
+				else if (slot == 40) return button(Material.GRAY_STAINED_GLASS_PANE, "§7Above: hotbar. Below: helmet, chestplate, leggings, boots, off hand");
 			}
 			return item == null || item.isEmpty() ? null : item;
 		}

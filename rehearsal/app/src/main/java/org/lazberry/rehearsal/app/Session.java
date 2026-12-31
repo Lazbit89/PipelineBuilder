@@ -17,7 +17,7 @@ final class Session {
 	record Past(String id, String level, String version) {}
 
 	/** What the page draws. @param ssh the connected computer, or null; @param target the server that plugins, databases, problem and history are about; @param runs the server of the current or last rehearsal; @param stopped why there is no verdict, or null; @param needsNative the user may agree and go on; @param setup the command that makes the helper start with the server's computer */
-	record State(String ssh, String target, int plugins, boolean databases, String problem, List<Past> history,
+	record State(String language, List<Settings> computers, String ssh, String target, int plugins, boolean databases, String problem, List<Past> history,
 	             boolean running, String runs, String file, String step, long startedAt, List<String> enabled, List<String> log, String stopped, boolean needsNative, String result, String setup) {}
 
 	private static final int LOG_LINES = 400;
@@ -26,7 +26,7 @@ final class Session {
 	private final Remote remote;
 	private final Servers servers;
 	private final List<Path> engine;
-	private final Path file;
+	private final Computers computers;
 	private final Connect connect = new Connect(Path.of(System.getProperty("user.home"), ".ssh"));
 
 	/** How the helper says to rehearse a server. @param config and work are on its computer; @param problem why it cannot be done, or null */
@@ -44,41 +44,61 @@ final class Session {
 	private final List<String> enabled = new ArrayList<>();
 	private Process tail;
 
-	/** @param engine the engine's jars, engine.jar first; @param file remembers the connected computer */
-	Session(Remote remote, Servers servers, List<Path> engine, Path file) {
+	/** @param engine the engine's jars, engine.jar first; @param computers remembers the connected ones */
+	Session(Remote remote, Servers servers, List<Path> engine, Computers computers) {
 		this.remote = remote;
 		this.servers = servers;
 		this.engine = engine;
-		this.file = file;
+		this.computers = computers;
 	}
 
-	/** Moves on to another computer once everything needed is there. */
-	Connect.Answer connect(String ssh, boolean trust) throws Exception {
-		Settings old = remote.settings();
-		var next = new Settings(ssh, old != null && old.ssh().equals(ssh) ? old.folder() : "rehearsal");
-		synchronized (this) {
-			if (running) throw new IOException("리허설이 끝난 뒤에 바꿀 수 있습니다.");
-		}
+	/** Moves on to another computer once everything needed is there. @param name for the list; empty keeps the one it has */
+	Connect.Answer connect(String ssh, String name, boolean trust) throws Exception {
+		Settings old = computers.find(ssh);
+		var next = new Settings(name.isBlank() && old != null ? old.name() : name, ssh, old != null ? old.folder() : "rehearsal");
+		synchronized (this) { idle(); }
 		var answer = connect.attempt(next, trust);
 		if (!answer.need().equals("NOTHING")) return answer;
-		next.write(file);
-		remote.use(next);
-		servers.disconnect();
 		synchronized (this) {
-			target = problem = runs = stopped = result = null;
-			plan = null;
-			history = List.of();
+			idle(); // one may have been started meanwhile
+			computers.use(next);
+			move(next);
 		}
+		servers.disconnect();
 		return answer;
 	}
 
+	/** Takes a computer off the list. Nothing changes on it. */
+	void forget(String ssh) throws IOException {
+		synchronized (this) {
+			boolean used = remote.settings() != null && remote.settings().ssh().equals(ssh);
+			if (used) idle();
+			computers.remove(ssh);
+			if (!used) return;
+			move(null);
+		}
+		servers.disconnect();
+	}
+
+	private void idle() throws IOException {
+		if (running) throw new IOException("You can switch when the rehearsal is done.");
+	}
+
+	private void move(Settings next) {
+		remote.use(next);
+		target = problem = runs = stopped = result = null;
+		plan = null;
+		history = List.of();
+	}
+
 	synchronized State state() {
-		return new State(remote.settings() == null ? null : remote.settings().ssh(), target, plan == null ? 0 : plan.plugins, plan != null && plan.databases, problem, history,
+		return new State(computers.language(), computers.all(), remote.settings() == null ? null : remote.settings().ssh(), target, plan == null ? 0 : plan.plugins, plan != null && plan.databases, problem, history,
 				running, runs, jarName, step, startedAt, List.copyOf(enabled), List.copyOf(log), stopped, needsNative, result, remote.setup());
 	}
 
 	/** Learns how to rehearse this server and what came of it before. */
 	void select(String id) {
+		Settings asked = remote.settings();
 		Plan next = null;
 		var past = new ArrayList<Past>();
 		String wrong;
@@ -98,6 +118,7 @@ final class Session {
 			wrong = e.getMessage();
 		}
 		synchronized (this) {
+			if (remote.settings() != asked) return; // the user has moved on to another computer
 			target = id;
 			plan = next;
 			history = past;
@@ -107,10 +128,10 @@ final class Session {
 
 	/** @return result.json as the engine wrote it */
 	String result(String id) throws Exception {
-		if (!isId(id)) throw new IOException("없는 기록입니다.");
+		if (!isId(id)) throw new IOException("There is no such record.");
 		String work;
 		synchronized (this) {
-			if (plan == null || plan.work == null) throw new IOException("없는 기록입니다.");
+			if (plan == null || plan.work == null) throw new IOException("There is no such record.");
 			work = plan.work;
 		}
 		return remote.output("cat " + quote(work) + "/results/" + id + "/result.json");
@@ -124,6 +145,7 @@ final class Session {
 		request.addProperty("op", op);
 		request.addProperty("id", server);
 		request.addProperty("what", what);
+		request.addProperty("language", computers.language());
 		request.addProperty("engine", remote.install("engine", engine));
 		servers.ask(request.toString());
 	}
@@ -132,13 +154,13 @@ final class Session {
 	boolean start(Path jar, String name, boolean quick, boolean allowNative) throws IOException {
 		synchronized (this) {
 			if (running) return false;
-			if (plan == null || problem != null) throw new IOException(problem == null ? "서버를 먼저 고르세요." : problem);
+			if (plan == null || problem != null) throw new IOException(problem == null ? "Choose a server first." : problem);
 			used = plan;
 			runs = target;
 			running = true;
 			needsNative = cancelled = false;
 			jarName = name;
-			step = "올리기";
+			step = "Upload";
 			stopped = result = pid = null;
 			startedAt = System.currentTimeMillis();
 			log.clear();
@@ -161,7 +183,7 @@ final class Session {
 			synchronized (this) { about = target; }
 			if (about != null) select(about);
 			synchronized (this) {
-				if (cancelled) stopped = "중단했습니다. 남은 복제본은 다음 리허설을 시작할 때 지워집니다.";
+				if (cancelled) stopped = "Cancelled. What is left of the clone is deleted when the next rehearsal starts.";
 				else if (result == null && stopped == null) stopped = failure;
 				running = false;
 			}
@@ -184,8 +206,8 @@ final class Session {
 				wait $!; code=$?
 				rm -rf %s
 				exit $code""".formatted(quote(used.config), lib, quote(used.config), upload, safe(name), quote(runs), (quick ? "--quick " : "") + (allowNative ? "--allow-native" : ""), upload), this::line);
-		if (code == 255) return "서버컴과 연결이 끊겼습니다. 리허설은 서버컴에서 계속되고, 끝나면 최근 리허설에 나타납니다.";
-		return "리허설이 결과 없이 끝났습니다 (" + code + ").";
+		if (code == 255) return "The connection to the computer was lost. The rehearsal goes on there and shows up under recent rehearsals when it is done.";
+		return "The rehearsal ended without a result (" + code + ").";
 	}
 
 	/** One line the engine printed. */
@@ -196,19 +218,19 @@ final class Session {
 				pid = line.substring(4);
 			} else if (line.startsWith("· ")) {
 				step = line.substring(2);
-				if (step.equals("기존 버전 실행")) console = "old";
-				if (step.equals("새 버전 실행")) console = "new";
+				if (step.equals("Run old version")) console = "old";
+				if (step.equals("Run new version")) console = "new";
 				log.clear();
 				enabled.clear();
-			} else if (line.startsWith("자세한 결과: ")) {
+			} else if (line.startsWith("Details: ")) {
 				String id = line.substring(line.lastIndexOf('/') + 1);
 				if (isId(id)) result = id;
-			} else if (line.startsWith("중단: ")) {
-				stopped = line.substring(4);
+			} else if (line.startsWith("Stopped: ")) {
+				stopped = line.substring("Stopped: ".length());
 			} else if (stopped != null) {
 				// The rest of a refusal; the only one the user can wave through names the option.
 				needsNative |= line.contains("--allow-native");
-				stopped += "\n" + line.replace("괜찮다면 --allow-native를 붙여 다시 실행하세요.", "").strip();
+				stopped += "\n" + line.replace("If that is fine, run again with --allow-native.", "").strip();
 			}
 		}
 		endTail();
@@ -260,7 +282,7 @@ final class Session {
 	void cancel() throws Exception {
 		String engine;
 		synchronized (this) {
-			if (!running || pid == null || !pid.matches("\\d+")) throw new IOException("아직 중단할 수 없습니다. 잠시 뒤 다시 누르세요.");
+			if (!running || pid == null || !pid.matches("\\d+")) throw new IOException("It cannot be cancelled yet. Try again in a moment.");
 			engine = pid;
 		}
 		remote.output("kill " + engine);
