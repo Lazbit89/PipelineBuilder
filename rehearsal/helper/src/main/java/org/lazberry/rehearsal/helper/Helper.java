@@ -34,7 +34,7 @@ final class Helper {
 	 * @param tools those of the plugin that are on; @param toolsLoaded whether the running server has the plugin that the tools need
 	 * @param backup whether backups are made by themselves; @param backupJob backup, restore or null; @param lastBackup 0 for none
 	 */
-	record View(String id, String name, String folder, String command, String stop, boolean autoRestart, GameServer.Status status,
+	record View(String id, String name, String folder, String command, String stop, boolean autoRestart, GameServer.Status status, boolean restarting,
 	            long startedAt, double cpu, long memoryMb, String problem, boolean busy, Set<String> tools, boolean toolsLoaded,
 	            boolean backup, int backupHours, int backupKeep, String backupJob, long backupWritten, long lastBackup, String backupProblem, String backupFolder) {}
 
@@ -186,7 +186,7 @@ final class Helper {
 		var entry = server.entry;
 		var tools = new Tools(entry.folder());
 		var backups = backups(server);
-		return new View(entry.id(), entry.name(), entry.folder(), entry.command(), entry.stop(), entry.autoRestart(), server.status(),
+		return new View(entry.id(), entry.name(), entry.folder(), entry.command(), entry.stop(), entry.autoRestart(), server.status(), server.restarting(),
 				server.startedAt(), server.cpu(), server.memoryMb(), server.problem, server.busy(), tools.on(), server.alive() && tools.loadedBy(server.pid()),
 				entry.backupHours() > 0, entry.backupHours(), entry.backupKeep(), backups.job(), backups.written(), backups.last(), backups.problem(), backups.folder());
 	}

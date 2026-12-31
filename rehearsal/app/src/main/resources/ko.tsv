@@ -585,7 +585,7 @@ Dashboard	대시보드
 Connect the computers that run your Minecraft servers. Click one to manage its servers. Servers on the other computers keep running.	마크 서버가 있는 기기를 연결하세요. 기기를 누르면 그 안의 서버를 관리합니다. 다른 기기의 서버는 계속 돌아갑니다.
 Connect a computer	기기 연결하기
 A Linux computer, over SSH	SSH로 연결하는 리눅스 컴퓨터
-Connected. Servers on: {#} of {#}	연결됨. 켜진 서버 {#} / {#}
+Servers on: {#} of {#}	켜진 서버 {#} / {#}
 Edit	수정
 Edit computer	기기 수정
 Sign in to the computer	기기에 로그인
@@ -600,3 +600,5 @@ Shown instead of the address	주소 대신 보여줄 이름
 Could not sign in	로그인하지 못했습니다
 Remove from the app	앱에서 빼기
 Remove this computer from the app? Its servers keep running, and you can add it again.	이 기기를 앱에서 뺄까요? 서버는 계속 돌아가고, 나중에 다시 추가할 수 있습니다.
+Restarting	재시작 중
+Developer mode	개발자 모드

@@ -48,6 +48,8 @@ final class GameServer {
 	private ProcessHandle process;
 	private Status status = Status.OFF;
 	private Want want;
+	/** Whether the start that is going on belongs to a restart that was asked for. */
+	private boolean again;
 	private long startedAt, scanned;
 	private final ArrayDeque<Long> deaths = new ArrayDeque<>();
 	private double cpu;
@@ -280,9 +282,13 @@ final class GameServer {
 		return host.isEmpty() ? new InetSocketAddress(Integer.parseInt(port)) : new InetSocketAddress(InetAddress.getByName(host), Integer.parseInt(port));
 	}
 
+	/** Both halves of a restart that was asked for: going down and coming up. */
+	boolean restarting() { return again && (status == Status.STOPPING || status == Status.STARTING) || want == Want.RESTART; }
+
 	void stop(boolean restart) throws IOException {
 		if (!alive()) throw new IOException("The server is off.");
 		want(restart ? Want.RESTART : Want.OFF);
+		again = restart;
 		status = Status.STOPPING;
 		send(entry.stop());
 	}
@@ -290,6 +296,7 @@ final class GameServer {
 	void kill() throws IOException {
 		if (!alive()) throw new IOException("The server is off.");
 		want(Want.OFF);
+		again = false;
 		status = Status.STOPPING;
 		process.destroyForcibly();
 	}
@@ -331,6 +338,7 @@ final class GameServer {
 			for (String line : chunk.text.split("\n")) {
 				if (status == Status.STARTING && DONE.matcher(line).find()) {
 					status = Status.ON;
+					again = false;
 					write("ready", "");
 				} else if (want == Want.ON && STOPPED.matcher(line).find()) {
 					want(Want.OFF);
@@ -355,6 +363,7 @@ final class GameServer {
 			again = restarts && deaths.size() < MAX_DEATHS;
 			problem = restarts ? "It stopped " + MAX_DEATHS + " times within 10 minutes, so it was not started again. Look for the cause in the console." : "The server stopped unexpectedly. Look for the cause in the console.";
 		}
+		this.again = want == Want.RESTART;
 		if (!again) {
 			want(Want.OFF);
 			return;
