@@ -25,7 +25,7 @@ import java.util.UUID;
 final class Helper {
 	static final Path SERVICE = Path.of("/etc/systemd/system/mc-helper.service");
 	/** What must not come between the steps of a deploy. Those say so themselves. */
-	private static final Set<String> ALONE = Set.of("start", "stop", "restart", "kill", "autoRestart", "tool", "remove", "deploy", "revert");
+	private static final Set<String> ALONE = Set.of("start", "stop", "restart", "kill", "autoRestart", "tool", "remove", "deploy", "revert", "configure");
 	/** The plugin that goes into the servers lies next to our own jar. */
 	static final Path TOOLS = Path.of(java.net.URI.create(Helper.class.getProtectionDomain().getCodeSource().getLocation().toString())).resolveSibling("server-tools.jar");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
@@ -146,6 +146,8 @@ final class Helper {
 				if (!hours.matches("\\d{1,3}")) throw new IOException("모르는 요청입니다: " + op);
 				return Performance.read(new Tools(server(request).entry.folder()).performance(), Integer.parseInt(hours), System.currentTimeMillis());
 			}
+			case "config" -> { return server(request).config(); }
+			case "configure" -> configure(server(request), request);
 			case "deploys" -> { return deploys(server(request).entry); }
 			case "deploy", "revert" -> deploy(op, server(request), request);
 			case "free" -> server(request).checkFree();
@@ -218,11 +220,9 @@ final class Helper {
 		var order = Maker.Order.read(request, totalMemoryMb());
 		boolean autoRestart = text(request, "autoRestart").equals("true");
 		var wanted = Tools.ALL.stream().filter(tool -> order.paper() && text(request, tool).equals("true")).toList();
-		for (var other : servers.values()) {
+		for (var other : servers.values())
 			if (order.folder().startsWith(other.entry.folder())) throw new IOException("다른 서버의 폴더 안입니다: " + other.entry.name());
-			var address = GameServer.address(Path.of(other.entry.folder()));
-			if (address != null && address.getPort() == order.port()) throw new IOException(other.entry.name() + " 서버가 이미 쓰는 포트입니다: " + order.port());
-		}
+		checkPort(order.port(), null);
 		making = new Making(order.name(), "버전 확인", 0, null, null);
 		Path jar = folder.resolve("new-server.jar");
 		Thread.ofPlatform().daemon().start(() -> {
@@ -245,6 +245,25 @@ final class Helper {
 				jar.toFile().delete();
 			}
 		});
+	}
+
+	/** @param own the server that may have it already, or null */
+	private void checkPort(int port, GameServer own) throws IOException {
+		for (var other : servers.values()) {
+			var address = other == own ? null : GameServer.address(Path.of(other.entry.folder()));
+			if (address != null && address.getPort() == port) throw new IOException(other.entry.name() + " 서버가 이미 쓰는 포트입니다: " + port);
+		}
+	}
+
+	/** Changes only what the request names. A running server goes on with the old settings until it starts again. */
+	private void configure(GameServer server, JsonObject request) throws IOException {
+		int port = 0;
+		String command = server.entry.command();
+		if (request.has("memory")) command = Config.memory(command, Maker.Order.number(request, "memory", "메모리(GB)", 1, (int) Math.max(1, totalMemoryMb() >> 10)));
+		if (request.has("port")) checkPort(port = Maker.Order.number(request, "port", "포트", 1024, 65535), server);
+		server.configure(port, request.has("values") ? request.getAsJsonObject("values") : new JsonObject());
+		server.entry = server.entry.command(command);
+		save();
 	}
 
 	/** The first port from the usual one on that no server here is set to and nothing uses now. */

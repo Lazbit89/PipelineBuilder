@@ -1,5 +1,8 @@
 package org.lazberry.rehearsal.helper;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.net.InetAddress;
@@ -67,6 +70,41 @@ final class GameServer {
 		}
 		if (process != null) status = want != Want.ON ? Status.STOPPING : Files.exists(run.resolve("ready")) ? Status.ON : Status.STARTING;
 		else if (want != Want.OFF) ended();
+		else settle();
+	}
+
+	/** Its settings, with those that were saved while it runs. */
+	Config.Shown config() throws IOException {
+		var shown = Config.read(entry);
+		var later = later();
+		for (String key : later.getAsJsonObject("values").keySet()) shown.values().put(key, Helper.text(later.getAsJsonObject("values"), key));
+		return later.has("port") ? new Config.Shown(shown.memoryMb(), later.get("port").getAsInt(), shown.values()) : shown;
+	}
+
+	/** A running server writes its file anew with what it started with, for one at /whitelist, so the changes are also kept until it ends. @param port 0 to leave it */
+	void configure(int port, JsonObject values) throws IOException {
+		Config.write(entry, port, values);
+		if (process == null) return;
+		var later = later();
+		if (port != 0) later.addProperty("port", port);
+		values.entrySet().forEach(change -> later.getAsJsonObject("values").add(change.getKey(), change.getValue()));
+		write("later.json", later.toString());
+	}
+
+	private JsonObject later() throws IOException {
+		Path file = run.resolve("later.json");
+		return JsonParser.parseString(Files.exists(file) ? Files.readString(file) : "{\"values\":{}}").getAsJsonObject();
+	}
+
+	private void settle() throws IOException {
+		if (!Files.exists(run.resolve("later.json"))) return;
+		var later = later();
+		try {
+			Config.write(entry, later.has("port") ? later.get("port").getAsInt() : 0, later.getAsJsonObject("values"));
+		} catch (IOException e) {
+			problem = "저장한 설정을 적용하지 못했습니다. " + e.getMessage();
+		}
+		Files.delete(run.resolve("later.json"));
 	}
 
 	Status status() { return status; }
@@ -307,6 +345,7 @@ final class GameServer {
 		process = null;
 		status = Status.OFF;
 		cpu = 0;
+		settle();
 		boolean again = want == Want.RESTART;
 		if (want == Want.ON) {
 			long now = System.currentTimeMillis();
@@ -390,6 +429,8 @@ final class GameServer {
 	/** @param command starts the server; @param stop typed into the console to end it; @param backupHours between two backups, 0 for none; @param backupKeep how many of them */
 	record Entry(String id, String name, String folder, String command, String stop, boolean autoRestart, int backupHours, int backupKeep) {
 		Entry autoRestart(boolean on) { return new Entry(id, name, folder, command, stop, on, backupHours, backupKeep); }
+
+		Entry command(String next) { return new Entry(id, name, folder, next, stop, autoRestart, backupHours, backupKeep); }
 
 		Entry backups(int hours, int keep) { return new Entry(id, name, folder, command, stop, autoRestart, hours, keep); }
 	}

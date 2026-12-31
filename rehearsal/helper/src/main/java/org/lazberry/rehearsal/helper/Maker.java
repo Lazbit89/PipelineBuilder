@@ -38,7 +38,7 @@ final class Maker {
 					paper ? number(from, "players", "최대 인원", 1, 10000) : 0, mode, world);
 		}
 
-		private static int number(JsonObject from, String key, String name, int least, int most) throws IOException {
+		static int number(JsonObject from, String key, String name, int least, int most) throws IOException {
 			String text = Helper.text(from, key);
 			if (!text.matches("\\d{1,6}") || Integer.parseInt(text) < least || Integer.parseInt(text) > most)
 				throw new IOException(name + "는 " + least + "에서 " + most + " 사이로 적어 주세요.");
