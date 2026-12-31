@@ -82,6 +82,8 @@ class AppTest {
 		assertEquals("en", computers.language());
 		computers.use(new Settings("Second", "me@other", "rehearsal", "\"C:\\my keys\\id\""));
 		computers.rename("me@host:2222", "First");
+		assertNull(computers.motion());
+		computers.move(false);
 		computers.speak("ko");
 		assertThrows(Exception.class, () -> computers.speak("xx"));
 		computers.mute("ef81-1", "ERROR Shop: 잔액이 부족합니다.", true);
@@ -94,6 +96,7 @@ class AppTest {
 		assertEquals("me@other", again.current().ssh());
 		assertEquals("ssh -i \"C:\\my keys\\id\" me@other", again.current().command());
 		assertEquals("ko", again.language());
+		assertEquals(false, again.motion());
 		again.remove("me@other");
 		assertNull(new Computers(file).current());
 		assertEquals(1, new Computers(file).all().size());

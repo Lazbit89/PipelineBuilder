@@ -111,6 +111,10 @@ final class Web {
 				computers.speak(query(exchange, "code"));
 				send(exchange, 200, "text/plain", "");
 			}
+			case "POST /motion" -> {
+				computers.move("true".equals(query(exchange, "on")));
+				send(exchange, 200, "text/plain", "");
+			}
 			case "GET /muted" -> send(exchange, 200, "application/json", computers.muted());
 			case "POST /mute" -> {
 				String key = new String(exchange.getRequestBody().readNBytes(10_000), StandardCharsets.UTF_8);

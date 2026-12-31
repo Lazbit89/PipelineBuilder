@@ -16,8 +16,8 @@ import java.util.regex.Pattern;
 final class Session {
 	record Past(String id, String level, String version) {}
 
-	/** What the page draws. @param ssh the connected computer, or null; @param target the server that plugins, databases, problem and history are about; @param runs the server of the current or last rehearsal; @param stopped why there is no verdict, or null; @param needsNative the user may agree and go on; @param setup the command that makes the helper start with the server's computer */
-	record State(String language, List<Settings> computers, String ssh, String target, int plugins, boolean databases, String problem, List<Past> history,
+	/** What the page draws. @param motion null until the user has chosen; @param ssh the connected computer, or null; @param target the server that plugins, databases, problem and history are about; @param runs the server of the current or last rehearsal; @param stopped why there is no verdict, or null; @param needsNative the user may agree and go on; @param setup the command that makes the helper start with the server's computer */
+	record State(String language, Boolean motion, List<Settings> computers, String ssh, String target, int plugins, boolean databases, String problem, List<Past> history,
 	             boolean running, String runs, String file, String step, long startedAt, List<String> enabled, List<String> log, String stopped, boolean needsNative, String result, String setup) {}
 
 	private static final int LOG_LINES = 400;
@@ -92,7 +92,7 @@ final class Session {
 	}
 
 	synchronized State state() {
-		return new State(computers.language(), computers.all(), remote.settings() == null ? null : remote.settings().ssh(), target, plan == null ? 0 : plan.plugins, plan != null && plan.databases, problem, history,
+		return new State(computers.language(), computers.motion(), computers.all(), remote.settings() == null ? null : remote.settings().ssh(), target, plan == null ? 0 : plan.plugins, plan != null && plan.databases, problem, history,
 				running, runs, jarName, step, startedAt, List.copyOf(enabled), List.copyOf(log), stopped, needsNative, result, remote.setup());
 	}
 

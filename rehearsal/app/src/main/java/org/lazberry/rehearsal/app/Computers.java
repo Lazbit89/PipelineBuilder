@@ -15,15 +15,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-/** The computers the user has connected, which of them is in use, the language, and the warnings the user has muted. Kept in one file. */
+/** The computers the user has connected, which of them is in use, the language, whether the page moves, and the warnings the user has muted. Kept in one file. */
 final class Computers {
-	/** The file. @param current the address of the one in use, or null; @param muted for each server, what the console no longer warns about */
-	private record Saved(String language, String current, List<Settings> computers, Map<String, Set<String>> muted) {}
+	/** The file. @param motion null until the user has chosen, so the system decides; @param current the address of the one in use, or null; @param muted for each server, what the console no longer warns about */
+	private record Saved(String language, Boolean motion, String current, List<Settings> computers, Map<String, Set<String>> muted) {}
 
 	static final List<String> LANGUAGES = List.of("en", "ko");
 
 	private final Path file;
 	private String language = "en", current;
+	private Boolean motion;
 	private List<Settings> all = List.of();
 	private final Map<String, Set<String>> muted = new TreeMap<>();
 
@@ -40,6 +41,7 @@ final class Computers {
 			}
 			var saved = gson.fromJson(json, Saved.class);
 			if (LANGUAGES.contains(saved.language)) language = saved.language;
+			motion = saved.motion;
 			if (saved.computers != null) all = List.copyOf(saved.computers);
 			current = saved.current;
 			if (saved.muted != null) saved.muted.forEach((server, keys) -> muted.put(server, new LinkedHashSet<>(keys)));
@@ -49,6 +51,9 @@ final class Computers {
 	}
 
 	synchronized String language() { return language; }
+
+	/** Null until the user has chosen. */
+	synchronized Boolean motion() { return motion; }
 
 	synchronized List<Settings> all() { return all; }
 
@@ -61,6 +66,11 @@ final class Computers {
 	synchronized void speak(String code) throws IOException {
 		if (!LANGUAGES.contains(code)) throw new IOException("There is no such request.");
 		save(code, current, all);
+	}
+
+	synchronized void move(boolean on) throws IOException {
+		motion = on;
+		save(language, current, all);
 	}
 
 	/** Puts a computer in use, and in the list if it is new. */
@@ -97,7 +107,7 @@ final class Computers {
 	private void save(String language, String current, List<Settings> all) throws IOException {
 		Files.createDirectories(file.toAbsolutePath().getParent());
 		Path part = file.resolveSibling(file.getFileName() + ".part");
-		Files.writeString(part, new GsonBuilder().setPrettyPrinting().create().toJson(new Saved(language, current, all, muted)));
+		Files.writeString(part, new GsonBuilder().setPrettyPrinting().create().toJson(new Saved(language, motion, current, all, muted)));
 		Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
 		this.language = language;
 		this.current = current;
