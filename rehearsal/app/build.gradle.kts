@@ -24,7 +24,7 @@ tasks {
         val jdk = project.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
         doFirst {
             delete(out)
-            commandLine(jdk.get().metadata.installationPath.file("bin/jpackage").asFile.path, "--type", "app-image", "--name", "PluginRehearsal",
+            commandLine(jdk.get().metadata.installationPath.file("bin/jpackage").asFile.path, "--type", "app-image", "--name", "PluginRehearsal", "--icon", file("icon.ico").path,
                 "--input", install.get().destinationDir.resolve("lib").path, "--main-jar", "app.jar", "--main-class", application.mainClass.get(),
                 "--add-modules", "java.base,java.desktop,java.sql,jdk.httpserver", "--dest", out.get().asFile.path)
         }
