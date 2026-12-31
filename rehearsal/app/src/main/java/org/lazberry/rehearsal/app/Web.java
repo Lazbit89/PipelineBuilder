@@ -25,7 +25,7 @@ final class Web {
 	private final Computers computers;
 	private final HttpServer server;
 	private final Runnable closed;
-	private volatile long lastSeen;
+	private volatile long lastSeen = System.nanoTime();
 	private final String token = HexFormat.of().formatHex(new SecureRandom().generateSeed(24));
 
 	/** @param closed called when the window is gone */
@@ -41,6 +41,9 @@ final class Web {
 	}
 
 	String address() { return "http://127.0.0.1:" + server.getAddress().getPort() + "/#" + token; }
+
+	/** Whether a page may still be open. A hidden one asks only once a minute. */
+	boolean seen() { return System.nanoTime() - lastSeen < 90_000_000_000L; }
 
 	void stop() { server.stop(0); }
 
