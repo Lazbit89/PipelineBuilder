@@ -18,6 +18,8 @@ import java.util.concurrent.Executors;
 
 /** Serves the page to this computer only. Requests need a token, so other web pages cannot start anything. */
 final class Web {
+	private record Asked(String ssh, String name, String key, String password, boolean trust) {}
+
 	private final Session session;
 	private final Servers servers;
 	private final Computers computers;
@@ -81,8 +83,11 @@ final class Web {
 				byte[] request = exchange.getRequestBody().readNBytes(100_000);
 				send(exchange, 200, "application/json", servers.ask(new String(request, StandardCharsets.UTF_8)));
 			}
-			case "POST /connect" -> send(exchange, 200, "application/json",
-					new Gson().toJson(session.connect(query(exchange, "ssh").strip(), query(exchange, "name"), "true".equals(query(exchange, "trust")))));
+			case "POST /connect" -> {
+				// In the body, since addresses with a password in them end up in logs.
+				var asked = new Gson().fromJson(new String(exchange.getRequestBody().readNBytes(10_000), StandardCharsets.UTF_8), Asked.class);
+				send(exchange, 200, "application/json", new Gson().toJson(session.connect(asked.ssh, asked.name, asked.key, asked.password, asked.trust)));
+			}
 			case "POST /deploy", "POST /revert" -> {
 				session.deploy(call.substring(6), query(exchange, "id"), query(exchange, "what"));
 				send(exchange, 200, "text/plain", "");

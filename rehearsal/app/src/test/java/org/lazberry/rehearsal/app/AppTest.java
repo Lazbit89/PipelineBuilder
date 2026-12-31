@@ -80,7 +80,7 @@ class AppTest {
 		var computers = new Computers(file);
 		assertEquals("ssh -p 2222 me@host", computers.current().command());
 		assertEquals("en", computers.language());
-		computers.use(new Settings("Second", "me@other", "rehearsal"));
+		computers.use(new Settings("Second", "me@other", "rehearsal", "\"C:\\my keys\\id\""));
 		computers.rename("me@host:2222", "First");
 		computers.speak("ko");
 		assertThrows(Exception.class, () -> computers.speak("xx"));
@@ -92,6 +92,7 @@ class AppTest {
 		assertEquals(List.of("First", "Second"), again.all().stream().map(Settings::name).toList());
 		assertEquals("lab", again.find("me@host:2222").folder());
 		assertEquals("me@other", again.current().ssh());
+		assertEquals("ssh -i \"C:\\my keys\\id\" me@other", again.current().command());
 		assertEquals("ko", again.language());
 		again.remove("me@other");
 		assertNull(new Computers(file).current());

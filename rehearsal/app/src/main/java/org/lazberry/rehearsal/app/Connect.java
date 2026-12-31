@@ -7,11 +7,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
-/** Finds out what is missing before a server's computer can be used, one thing at a time. Never handles a password. */
+/** Finds out what is missing before a server's computer can be used, one thing at a time. A password is used once, to register this PC's key, and never kept. */
 final class Connect {
-	/** @param need TRUST: look at the fingerprint in text and agree; KEY: run the command in a terminal; NOTHING: connected; else FAILED */
+	/** @param need TRUST: look at the fingerprint in text and agree; KEY: the computer wants a password or another key; NOTHING: connected; else FAILED */
 	record Answer(String need, String text, String command) {}
 
 	private static final Pattern JAVA = Pattern.compile("version \"(\\d+)");
@@ -22,13 +23,23 @@ final class Connect {
 
 	Connect(Path sshFolder) { this.sshFolder = sshFolder; }
 
-	/** @param trust the user agreed to the fingerprint of the last answer */
-	synchronized Answer attempt(Settings settings, boolean trust) throws IOException, InterruptedException {
+	/** @param trust the user agreed to the fingerprint of the last answer; @param password empty when the keys should do */
+	synchronized Answer attempt(Settings settings, boolean trust, String password) throws IOException, InterruptedException {
+		if (!settings.key().isEmpty() && !Files.isRegularFile(Path.of(settings.key()))) return new Answer("KEY", "There is no such key file: " + settings.key(), null);
 		if (trust && settings.ssh().equals(shownFor)) {
 			Files.createDirectories(sshFolder);
 			Files.writeString(sshFolder.resolve("known_hosts"), "\n" + shownKey, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
 		}
 		shownFor = shownKey = null;
+		var answer = look(settings);
+		if (!answer.need.equals("KEY") || password.isEmpty()) return answer;
+		var problem = register(settings, password);
+		if (problem != null) return problem;
+		answer = look(settings);
+		return answer.need.equals("KEY") ? new Answer("FAILED", "The password worked, but the SSH key of this PC did not. If the key has a passphrase, load it into ssh-agent and connect again.", null) : answer;
+	}
+
+	private Answer look(Settings settings) throws IOException, InterruptedException {
 		var process = Remote.ssh(settings, List.of(), "uname -s; java -version 2>&1; command -v setsid mkfifo bash; mkdir -p -m 700 " + settings.folder() + " && echo made", null);
 		process.getOutputStream().close();
 		String said = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
@@ -40,14 +51,46 @@ final class Connect {
 			return new Answer("FAILED", "The computer at this address is not the one you connected to before. If you reinstalled it, delete the old record with the command below and connect again. If not, do not connect.",
 					"ssh-keygen -R " + (settings.port().isEmpty() ? host(settings) : "\"[" + host(settings) + "]:" + settings.port() + "\""));
 		if (said.contains("Host key verification failed")) return fingerprint(settings);
-		if (said.contains("Permission denied")) {
-			String key = publicKey();
-			return key == null
-					? new Answer("KEY", "This PC has no SSH key yet. Run the command below in PowerShell and press Enter at every question. Then press Connect again.", "ssh-keygen -t ed25519")
-					: new Answer("KEY", "The computer does not know the key of this PC yet. Run the command below once in PowerShell and type the password of the computer there. Then press Connect again.",
-					settings.command() + " \"umask 077; mkdir -p ~/.ssh; echo >> ~/.ssh/authorized_keys; echo '" + key + "' >> ~/.ssh/authorized_keys\"");
-		}
+		if (said.contains("Permission denied")) return new Answer("KEY", settings.key().isEmpty()
+				? "This PC cannot sign in to the computer yet. Enter the password once, or choose a key file."
+				: "The computer did not accept this key file. Check the user name too. A key with a passphrase has to be loaded into ssh-agent first.", null);
 		return new Answer("FAILED", "Could not connect. Check the address and that the computer is on.\n" + said.strip(), null);
+	}
+
+	/** Signs in with the password once and leaves this PC's public key there. @return what went wrong, or null */
+	private Answer register(Settings settings, String password) throws IOException, InterruptedException {
+		if (password.chars().anyMatch(Character::isISOControl)) return new Answer("KEY", "The user name or password is wrong, or the computer does not allow passwords.", null);
+		if (publicKey() == null) {
+			Files.createDirectories(sshFolder);
+			var made = new ProcessBuilder("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", sshFolder.resolve("id_ed25519").toString()).redirectErrorStream(true).start();
+			made.getOutputStream().close(); // it would ask before replacing a key
+			made.getInputStream().readAllBytes();
+			if (made.waitFor() != 0 || publicKey() == null) return new Answer("FAILED", "Could not create an SSH key on this PC.", null);
+		}
+		Path folder = Files.createTempDirectory("rehearsal");
+		Path ask = folder.resolve("ask.cmd");
+		try {
+			// ssh takes a password only from a program it starts. This one prints a variable that only ssh and it are given; "!" keeps cmd from reading signs in it.
+			// shortcut: a Windows script, needs a shell one when the app runs elsewhere.
+			Files.writeString(ask, "@echo off\r\nchcp 65001 >nul\r\nsetlocal EnableDelayedExpansion\r\necho(!REHEARSAL_ANSWER!\r\n");
+			var ssh = Remote.prepare(settings, List.of("-o", "BatchMode=no", "-o", "StrictHostKeyChecking=yes", "-o", "NumberOfPasswordPrompts=1", "-o", "PubkeyAuthentication=no",
+					"-o", "PreferredAuthentications=password,keyboard-interactive"), addKey(publicKey()));
+			ssh.environment().putAll(Map.of("SSH_ASKPASS", ask.toString(), "SSH_ASKPASS_REQUIRE", "force", "DISPLAY", "none", "REHEARSAL_ANSWER", password));
+			var process = ssh.start();
+			process.getOutputStream().close();
+			String said = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+			if (process.waitFor() == 0) return null;
+			return said.contains("Permission denied") ? new Answer("KEY", "The user name or password is wrong, or the computer does not allow passwords.", null)
+					: new Answer("FAILED", "Could not connect. Check the address and that the computer is on.\n" + said.strip(), null);
+		} finally {
+			Files.deleteIfExists(ask);
+			Files.delete(folder);
+		}
+	}
+
+	/** @param key as publicKey gives it, so without quotes; added only once */
+	static String addKey(String key) {
+		return "umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && { grep -qF '" + key + "' ~/.ssh/authorized_keys || printf '\\n%s\\n' '" + key + "' >> ~/.ssh/authorized_keys; }";
 	}
 
 	/** Lets ssh write the key it was given into a file of its own, which decides nothing yet. */

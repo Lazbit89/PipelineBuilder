@@ -52,12 +52,12 @@ final class Session {
 		this.computers = computers;
 	}
 
-	/** Moves on to another computer once everything needed is there. @param name for the list; empty keeps the one it has */
-	Connect.Answer connect(String ssh, String name, boolean trust) throws Exception {
+	/** Moves on to another computer once everything needed is there. @param name for the list; empty keeps the one it has; @param key null keeps the one it has; @param password used once, may be null */
+	Connect.Answer connect(String ssh, String name, String key, String password, boolean trust) throws Exception {
 		Settings old = computers.find(ssh);
-		var next = new Settings(name.isBlank() && old != null ? old.name() : name, ssh, old != null ? old.folder() : "rehearsal");
+		var next = new Settings((name == null || name.isBlank()) && old != null ? old.name() : name, ssh, old != null ? old.folder() : "rehearsal", key == null && old != null ? old.key() : key);
 		synchronized (this) { idle(); }
-		var answer = connect.attempt(next, trust);
+		var answer = connect.attempt(next, trust, password == null ? "" : password);
 		if (!answer.need().equals("NOTHING")) return answer;
 		synchronized (this) {
 			idle(); // one may have been started meanwhile

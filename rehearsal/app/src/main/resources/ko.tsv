@@ -224,8 +224,12 @@ There is no such address.	없는 주소입니다.
 Enter the address as user@address, for example me@192.168.0.10	주소를 사용자@주소 형식으로 적어 주세요. 예: me@192.168.0.10
 The folder has characters that cannot be used: {}	folder에 쓸 수 없는 글자가 있습니다: {}
 The computer at this address is not the one you connected to before. If you reinstalled it, delete the old record with the command below and connect again. If not, do not connect.	이 주소의 컴퓨터가 전에 연결했던 컴퓨터와 다릅니다. 서버컴을 새로 설치했다면 아래 명령으로 옛 기록을 지운 뒤 다시 연결하세요. 그런 적이 없다면 연결하지 마세요.
-This PC has no SSH key yet. Run the command below in PowerShell and press Enter at every question. Then press Connect again.	이 PC에 접속용 열쇠가 없습니다. PowerShell에서 아래 명령을 실행하고, 묻는 것에는 모두 Enter를 누르세요. 끝나면 다시 연결을 누르세요.
-The computer does not know the key of this PC yet. Run the command below once in PowerShell and type the password of the computer there. Then press Connect again.	서버컴이 이 PC의 열쇠를 아직 모릅니다. PowerShell에서 아래 명령을 한 번 실행하고, 서버컴 비밀번호는 그 창에 입력하세요. 끝나면 다시 연결을 누르세요.
+This PC cannot sign in to the computer yet. Enter the password once, or choose a key file.	이 PC로는 아직 로그인할 수 없습니다. 비밀번호를 한 번 입력하거나 키 파일을 고르세요.
+There is no such key file: {}	없는 키 파일입니다: {}
+The computer did not accept this key file. Check the user name too. A key with a passphrase has to be loaded into ssh-agent first.	기기가 이 키 파일을 받지 않았습니다. 사용자 이름도 확인하세요. 암호가 걸린 키는 먼저 ssh-agent에 등록해야 합니다.
+The user name or password is wrong, or the computer does not allow passwords.	사용자 이름이나 비밀번호가 틀렸거나, 비밀번호 로그인을 막아 둔 기기입니다.
+The password worked, but the SSH key of this PC did not. If the key has a passphrase, load it into ssh-agent and connect again.	비밀번호는 맞지만 이 PC의 SSH 키로 로그인하지 못했습니다. 키에 암호가 걸려 있으면 ssh-agent에 등록하고 다시 연결하세요.
+Could not create an SSH key on this PC.	이 PC에 SSH 키를 만들지 못했습니다.
 Could not connect. Check the address and that the computer is on.	서버컴에 연결하지 못했습니다. 주소가 맞는지, 서버컴이 켜져 있는지 확인하세요.
 Could not verify the identity of the computer.	서버컴의 신원을 확인하지 못했습니다.
 Only Linux computers are supported for now.	지금은 리눅스 서버컴만 지원합니다.
@@ -251,7 +255,7 @@ Adds the libraries you choose. Shows what will change first.	고른 라이브러
 Add LRF code	LRF 코드 추가
 Creates commands, listeners, settings and scheduled tasks.	명령어, 리스너, 설정, 스케줄 클래스를 만듭니다.
 Servers	내 서버
-Computers	서버컴
+Computers	기기
 Tabs	보기
 Console	콘솔
 Rehearsal	리허설
@@ -304,7 +308,6 @@ Running rehearsal	진행 중인 리허설
 New rehearsal	새 리허설
 Could not connect to the computer	서버컴에 연결하지 못했습니다
 Connect again	다시 연결
-Another computer	다른 서버컴 연결
 Connecting to the computer	서버컴에 연결하는 중
 Checking whether it can be rehearsed	리허설 준비를 확인하는 중
 This server cannot be rehearsed right now	이 서버는 지금 리허설할 수 없습니다
@@ -534,7 +537,6 @@ This computer is new	처음 연결하는 컴퓨터입니다
 Check that the fingerprint of this computer is the one of your server.	이 컴퓨터의 지문이 내 서버컴의 것과 같은지 확인하세요.
 The command below prints it on that computer. Depending on its setup, use ecdsa or rsa instead of ed25519.	서버컴에서 아래 명령을 실행하면 지문이 나옵니다. 서버컴 설정에 따라 ed25519 대신 ecdsa나 rsa일 수 있습니다.
 The fingerprint is the same, connect	지문이 같습니다, 연결
-One more thing is needed	한 가지가 더 필요합니다
 Could not connect	연결하지 못했습니다
 The file changed after you chose it. Choose the JAR again.	고른 뒤에 파일이 바뀌었습니다. JAR을 다시 골라 주세요.
 The connection to the app was lost	앱과 연결이 끊겼습니다
@@ -546,18 +548,15 @@ Please choose a JAR file.	JAR 파일을 골라 주세요.
 elsewhere	다른 곳
 Deploy to {}?	{}에 배포할까요?
 Runs the current and the new version one after the other in a clone of {} and compares them. The real server and databases do not change.	{}의 복제본에서 지금 버전과 새 버전을 차례로 켜 보고 비교합니다. 실제 서버와 DB는 바뀌지 않습니다.
-Add computer	컴퓨터 추가
+Add computer	기기 추가
 Computer	컴퓨터
 Language	언어
 Connect the computer that runs your Minecraft servers	마크 서버가 있는 컴퓨터를 연결하세요
 It connects over SSH to a Linux computer. The app never asks for a password. Servers on your other computers keep running.	SSH로 리눅스 컴퓨터에 연결합니다. 비밀번호는 이 앱에 적지 않습니다. 다른 컴퓨터의 서버는 계속 돌아갑니다.
 Name (optional)	이름 (선택)
-Shown in the list instead of the address.	주소 대신 목록에 나옵니다.
 Remove this computer	이 컴퓨터 빼기
 It disappears only from the app. Its servers keep running, and you can add it again.	앱에서만 사라집니다. 서버는 계속 돌아가고, 언제든 다시 추가할 수 있습니다.
-Remove this computer from the app?	이 컴퓨터를 앱에서 뺄까요?
 user@192.168.0.10	사용자@192.168.0.10
-Saved.	저장했습니다.
 (none)	(없음)
 , 1 thing to check	, 확인할 것 1가지
 , {#} things to check	, 확인할 것 {#}가지
@@ -582,3 +581,22 @@ Don't warn again	다시 경고하지 않기
 {#} more lines	{#}줄 더 보기
 until {}	{}까지
 Problem list	문제 목록
+Dashboard	대시보드
+Connect the computers that run your Minecraft servers. Click one to manage its servers. Servers on the other computers keep running.	마크 서버가 있는 기기를 연결하세요. 기기를 누르면 그 안의 서버를 관리합니다. 다른 기기의 서버는 계속 돌아갑니다.
+Connect a computer	기기 연결하기
+A Linux computer, over SSH	SSH로 연결하는 리눅스 컴퓨터
+Connected. Servers on: {#} of {#}	연결됨. 켜진 서버 {#} / {#}
+Edit	수정
+Edit computer	기기 수정
+Sign in to the computer	기기에 로그인
+User name	사용자 이름
+Sign in with	로그인 방법
+Password	비밀번호
+Key file	키 파일
+Used once to register the SSH key of this PC on the computer, and not saved. Leave it empty if this PC can already sign in.	이 PC의 SSH 키를 기기에 등록할 때 한 번만 쓰고 저장하지 않습니다. 이미 로그인할 수 있는 기기라면 비워 두세요.
+The full path of the private key on this PC. The file stays where it is.	이 PC에 있는 개인 키의 전체 경로입니다. 파일은 그 자리에 그대로 둡니다.
+Display name (optional)	표시 이름 (선택)
+Shown instead of the address	주소 대신 보여줄 이름
+Could not sign in	로그인하지 못했습니다
+Remove from the app	앱에서 빼기
+Remove this computer from the app? Its servers keep running, and you can add it again.	이 기기를 앱에서 뺄까요? 서버는 계속 돌아가고, 나중에 다시 추가할 수 있습니다.

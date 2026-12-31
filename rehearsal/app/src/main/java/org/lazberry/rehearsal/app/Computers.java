@@ -69,7 +69,7 @@ final class Computers {
 	synchronized void rename(String ssh, String name) throws IOException {
 		var old = find(ssh);
 		if (old == null) throw new IOException("There is no such record.");
-		save(language, current, with(new Settings(name, ssh, old.folder())));
+		save(language, current, with(new Settings(name, ssh, old.folder(), old.key())));
 	}
 
 	synchronized void remove(String ssh) throws IOException {

@@ -114,10 +114,17 @@ final class Remote {
 
 	/** @param folder to run ssh in, or null */
 	static Process ssh(Settings settings, List<String> options, String command, Path folder) throws IOException {
-		var line = new ArrayList<>(List.of("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"));
+		return prepare(settings, options, command).directory(folder == null ? null : folder.toFile()).start();
+	}
+
+	/** @param options win over ours, since ssh takes the first it sees */
+	static ProcessBuilder prepare(Settings settings, List<String> options, String command) {
+		var line = new ArrayList<>(List.of("ssh"));
 		line.addAll(options);
+		line.addAll(List.of("-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"));
+		if (!settings.key().isEmpty()) line.addAll(List.of("-i", settings.key(), "-o", "IdentitiesOnly=yes"));
 		if (!settings.port().isEmpty()) line.addAll(List.of("-p", settings.port()));
 		line.addAll(List.of(settings.target(), command));
-		return new ProcessBuilder(line).directory(folder == null ? null : folder.toFile()).redirectErrorStream(true).start();
+		return new ProcessBuilder(line).redirectErrorStream(true);
 	}
 }
