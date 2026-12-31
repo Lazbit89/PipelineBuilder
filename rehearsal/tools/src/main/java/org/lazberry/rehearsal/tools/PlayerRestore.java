@@ -11,8 +11,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
@@ -37,7 +35,7 @@ import java.util.logging.Level;
  * Admins choose it in {@link RestoreGui}; the order is a file in {@code pending} until the player is online, loaded and alive.
  * Saves are {@code players/<uuid>/<time>-<cause>.json.gz}.
  */
-final class PlayerRestore implements Listener {
+final class PlayerRestore implements Listener, Tools.Tool {
 	private static final int EVERY_MINUTES = 10;
 	static final int KEEP_DAYS = 14;
 
@@ -86,11 +84,11 @@ final class PlayerRestore implements Listener {
 	}
 
 	/** @param closing the server stops: its players leave without a quit event reaching us */
-	void stop(boolean closing) {
+	@Override
+	public void stop(boolean closing) {
 		timer.cancel();
 		command.remove();
-		// Without the listener its items could be taken out.
-		for (Player p : Bukkit.getOnlinePlayers()) if (p.getOpenInventory().getTopInventory().getHolder(false) instanceof RestoreGui) p.closeInventory();
+		Window.close(RestoreGui.class);
 		HandlerList.unregisterAll(this);
 		if (closing) for (Player p : Bukkit.getOnlinePlayers()) if (ready(p)) save(p, "stop");
 		disk.shutdown();
@@ -111,19 +109,6 @@ final class PlayerRestore implements Listener {
 	@EventHandler(priority = EventPriority.LOWEST)
 	void onDeath(PlayerDeathEvent event) {
 		if (synced == null || synced.contains(event.getEntity().getUniqueId())) save(event.getEntity(), "death");
-	}
-
-	@EventHandler
-	void onClick(InventoryClickEvent event) {
-		var top = event.getView().getTopInventory();
-		if (!(top.getHolder(false) instanceof RestoreGui gui)) return;
-		event.setCancelled(true);
-		if (event.getClickedInventory() == top) gui.click(event.getSlot());
-	}
-
-	@EventHandler
-	void onDrag(InventoryDragEvent event) {
-		if (event.getView().getTopInventory().getHolder(false) instanceof RestoreGui) event.setCancelled(true);
 	}
 
 	static long time(String save) { return Long.parseLong(save.substring(0, save.indexOf('-'))); }
@@ -210,7 +195,7 @@ final class PlayerRestore implements Listener {
 	/** Main thread. Replaces what waits for this player. @param save null to cancel */
 	void order(Player admin, UUID uuid, String name, String save, String part) {
 		admin.closeInventory();
-		if (!admin.hasPermission(RestoreCommand.PERMISSION)) return;
+		if (!admin.hasPermission(command.getPermission())) return;
 		Path order = pending.resolve(uuid + ".json");
 		try {
 			if (save == null) {
@@ -274,7 +259,8 @@ final class PlayerRestore implements Listener {
 	}
 
 	/** Once a second on the main thread: the restores that can be done now. */
-	void look() throws IOException {
+	@Override
+	public void look() throws IOException {
 		try (var orders = Files.newDirectoryStream(pending, "*.json")) {
 			for (Path order : orders) {
 				Player p = Bukkit.getPlayer(UUID.fromString(order.getFileName().toString().replace(".json", "")));

@@ -38,12 +38,14 @@ final class Remote {
 	}
 
 	/**
-	 * Copies a program over, unless it is there. The folder is named after the first jar, so what is still running keeps its own.
+	 * Copies a program over, unless it is there. The folder is named after what is in the jars, so what is still running keeps its own.
 	 * @return the folder
 	 */
 	synchronized String install(String name, List<Path> jars) throws Exception {
 		// shortcut: old versions stay on the server, a few MB each; clean up when versions are released.
-		String folder = name + "-" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jars.getFirst()))).substring(0, 16);
+		var hash = MessageDigest.getInstance("SHA-256");
+		for (Path jar : jars) hash.update(Files.readAllBytes(jar));
+		String folder = name + "-" + HexFormat.of().formatHex(hash.digest()).substring(0, 16);
 		if (run("test -f " + folder + "/ready", line -> {}) != 0) {
 			output("umask 077; mkdir -p " + folder);
 			for (Path jar : jars) upload(jar, folder + "/" + jar.getFileName());

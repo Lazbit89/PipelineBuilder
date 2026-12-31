@@ -25,17 +25,17 @@ import java.util.UUID;
 final class Helper {
 	static final Path SERVICE = Path.of("/etc/systemd/system/mc-helper.service");
 	/** What must not come between the steps of a deploy. Those say so themselves. */
-	private static final Set<String> ALONE = Set.of("start", "stop", "restart", "kill", "autoRestart", "playerRestore", "remove", "deploy", "revert");
+	private static final Set<String> ALONE = Set.of("start", "stop", "restart", "kill", "autoRestart", "tool", "remove", "deploy", "revert");
 	/** The plugin that goes into the servers lies next to our own jar. */
 	static final Path TOOLS = Path.of(java.net.URI.create(Helper.class.getProtectionDomain().getCodeSource().getLocation().toString())).resolveSibling("server-tools.jar");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
 	/**
-	 * @param toolsLoaded whether the running server has the plugin that the tools need
+	 * @param tools those of the plugin that are on; @param toolsLoaded whether the running server has the plugin that the tools need
 	 * @param backup whether backups are made by themselves; @param backupJob backup, restore or null; @param lastBackup 0 for none
 	 */
 	record View(String id, String name, String folder, String command, String stop, boolean autoRestart, GameServer.Status status,
-	            long startedAt, double cpu, long memoryMb, String problem, boolean busy, boolean playerRestore, boolean toolsLoaded,
+	            long startedAt, double cpu, long memoryMb, String problem, boolean busy, Set<String> tools, boolean toolsLoaded,
 	            boolean backup, int backupHours, int backupKeep, String backupJob, long backupWritten, long lastBackup, String backupProblem, String backupFolder) {}
 
 	/** @param boot whether the helper starts with the computer; @param now this computer's clock; @param making or null */
@@ -137,7 +137,15 @@ final class Helper {
 			case "backupNow" -> backups(server(request)).now();
 			case "restoreBackup" -> backups(server(request)).restore(text(request, "what"));
 			case "deleteBackup" -> backups(server(request)).delete(text(request, "what"));
-			case "playerRestore" -> new Tools(server(request).entry.folder()).turn(request.get("on").getAsBoolean(), TOOLS);
+			case "tool" -> {
+				if (!Tools.ALL.contains(text(request, "tool"))) throw new IOException("모르는 기능입니다: " + text(request, "tool"));
+				new Tools(server(request).entry.folder()).turn(text(request, "tool"), request.get("on").getAsBoolean(), TOOLS);
+			}
+			case "performance" -> {
+				String hours = text(request, "hours");
+				if (!hours.matches("\\d{1,3}")) throw new IOException("모르는 요청입니다: " + op);
+				return Performance.read(new Tools(server(request).entry.folder()).performance(), Integer.parseInt(hours), System.currentTimeMillis());
+			}
 			case "deploys" -> { return deploys(server(request).entry); }
 			case "deploy", "revert" -> deploy(op, server(request), request);
 			case "free" -> server(request).checkFree();
@@ -208,7 +216,8 @@ final class Helper {
 	private void create(JsonObject request) throws IOException {
 		if (making != null && making.problem == null && making.id == null) throw new IOException("다른 서버를 만드는 중입니다. 끝난 뒤에 만드세요.");
 		var order = Maker.Order.read(request, totalMemoryMb());
-		boolean autoRestart = text(request, "autoRestart").equals("true"), playerRestore = order.paper() && text(request, "playerRestore").equals("true");
+		boolean autoRestart = text(request, "autoRestart").equals("true");
+		var wanted = Tools.ALL.stream().filter(tool -> order.paper() && text(request, tool).equals("true")).toList();
 		for (var other : servers.values()) {
 			if (order.folder().startsWith(other.entry.folder())) throw new IOException("다른 서버의 폴더 안입니다: " + other.entry.name());
 			var address = GameServer.address(Path.of(other.entry.folder()));
@@ -221,7 +230,7 @@ final class Helper {
 				String java = maker.fetch(order, jar, percent -> making = new Making(order.name(), "서버 파일 받기", percent, null, null));
 				synchronized (this) {
 					Maker.build(order, jar);
-					if (playerRestore) new Tools(order.folder().toString()).turn(true, TOOLS);
+					for (String tool : wanted) new Tools(order.folder().toString()).turn(tool, true, TOOLS);
 					String id = register(order.name(), order.folder(), Maker.command(order, java), order.paper() ? "stop" : "shutdown", autoRestart);
 					if (text(request, "backup").equals("true")) {
 						var made = servers.get(id);

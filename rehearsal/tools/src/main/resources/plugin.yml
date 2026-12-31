@@ -8,3 +8,9 @@ permissions:
   servertools.restore:
     description: 플레이어 기록을 보고 되돌립니다. (/복구)
     default: op
+  servertools.inventory:
+    description: 접속자의 인벤토리와 엔더 상자를 봅니다. (/인벤토리)
+    default: op
+  servertools.moderate:
+    description: 추방, 밴, 밴 해제를 합니다. 이 권한이 있는 사람은 추방이나 밴을 당하지 않습니다. (/관리)
+    default: op

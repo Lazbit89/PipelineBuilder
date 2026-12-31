@@ -1,28 +1,19 @@
 package org.lazberry.rehearsal.tools;
 
 import com.google.gson.JsonObject;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
-import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /**
  * The saves of one player, newest first; a click shows what one holds, with the buttons that restore it.
- * {@link PlayerRestore} cancels every click and drag while it is open, and closes it before it stops doing so.
  */
-final class RestoreGui implements InventoryHolder {
+final class RestoreGui extends Window {
 	private static final int PAGE = 45, BACK = 45, INVENTORY = 46, ENDER = 47, ABOUT = 49, ITEMS = 51, MONEY = 52, ALL = 53, NEXT = 53;
 	private static final Map<String, String> CAUSE = Map.of("auto", "자동 저장", "quit", "나갈 때", "death", "죽기 직전", "stop", "서버 종료", "before", "복구하기 전");
 
@@ -31,7 +22,6 @@ final class RestoreGui implements InventoryHolder {
 	private final UUID uuid;
 	private final String name;
 	private final List<String> saves;
-	private final Inventory window;
 	private int offset;
 	/** The save that is shown, with its items; all null in the list. */
 	private String open;
@@ -42,17 +32,14 @@ final class RestoreGui implements InventoryHolder {
 
 	/** @param saves file names, newest first */
 	RestoreGui(PlayerRestore tool, Player viewer, UUID uuid, String name, List<String> saves) {
+		super("플레이어 복구 - " + name);
 		this.tool = tool;
 		this.viewer = viewer;
 		this.uuid = uuid;
 		this.name = name;
 		this.saves = saves;
-		window = Bukkit.createInventory(this, 54, Component.text("플레이어 복구 - " + name));
 		list();
 	}
-
-	@Override
-	public Inventory getInventory() { return window; }
 
 	private void list() {
 		open = null;
@@ -112,6 +99,7 @@ final class RestoreGui implements InventoryHolder {
 		return order != null && !order.has("problem") && order.get("save").getAsString().equals(open) && order.get("part").getAsString().equals(part(slot));
 	}
 
+	@Override
 	void click(int slot) {
 		if (window.getItem(slot) == null) return;
 		if (open == null) {
@@ -138,19 +126,5 @@ final class RestoreGui implements InventoryHolder {
 			return;
 		}
 		tool.order(viewer, uuid, name, cancel ? null : open, part(slot));
-	}
-
-	private static ItemStack button(Material icon, String name, String... lore) {
-		var item = new ItemStack(icon);
-		item.editMeta(meta -> {
-			meta.displayName(text(name));
-			meta.lore(Arrays.stream(lore).filter(line -> !line.isEmpty()).map(RestoreGui::text).toList());
-			meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-		});
-		return item;
-	}
-
-	private static Component text(String s) {
-		return LegacyComponentSerializer.legacySection().deserialize(s).decoration(TextDecoration.ITALIC, false);
 	}
 }
