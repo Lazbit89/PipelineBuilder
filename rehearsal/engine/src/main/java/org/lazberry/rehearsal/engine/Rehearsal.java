@@ -67,11 +67,11 @@ public final class Rehearsal {
 			Verdict verdict;
 			Run after = null;
 			if (before.failure() != null) {
-				verdict = Verdict.of(before, before, replaced, candidate);
+				verdict = Verdict.of(before, before, replaced, candidate, config.measure());
 			} else {
 				progress.accept("새 버전 실행");
 				after = runVersion(config, run, base, results.resolve("new"), guard, databases, replaced, candidate);
-				verdict = Verdict.of(before, after, replaced, candidate);
+				verdict = Verdict.of(before, after, replaced, candidate, config.measure());
 			}
 			var json = new java.util.LinkedHashMap<String, Object>(Map.of("plugin", candidate.name(), "newVersion", candidate.version(),
 					"oldVersion", replaced == null ? "" : replaced.version(), "verdict", verdict, "old", before));

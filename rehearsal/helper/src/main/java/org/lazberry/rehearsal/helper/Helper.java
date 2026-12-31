@@ -7,11 +7,9 @@ import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +18,6 @@ import java.util.UUID;
 /** The registered servers and what can be asked of them. */
 final class Helper {
 	static final Path SERVICE = Path.of("/etc/systemd/system/mc-helper.service");
-	private static final Path MCSM = Path.of("/opt/mcsmanager/daemon/data/InstanceConfig");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
 	record View(String id, String name, String folder, String command, String stop, boolean autoRestart, GameServer.Status status,
@@ -56,10 +53,13 @@ final class Helper {
 			case "state" -> {
 				var server = servers.get(text(request, "id"));
 				return new State(servers.values().stream().map(Helper::view).toList(),
-						server == null ? null : server.console(request.has("from") ? request.get("from").getAsLong() : -1), Files.exists(SERVICE),
-						((com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean()).getTotalMemorySize() >> 20, System.currentTimeMillis());
+						server == null ? null : server.console(request.has("from") ? request.get("from").getAsLong() : -1), Files.exists(SERVICE), totalMemoryMb(), System.currentTimeMillis());
 			}
-			case "found" -> { return found(); }
+			case "found" -> {
+				return Finder.find(List.of(Path.of(System.getProperty("user.home")), Path.of("/opt"), Path.of("/srv")),
+						servers.values().stream().map(server -> server.entry.folder()).toList(), totalMemoryMb());
+			}
+			case "rehearsal" -> { return rehearsal(server(request).entry); }
 			case "add" -> { return add(request); }
 			case "remove" -> {
 				var server = server(request);
@@ -82,6 +82,10 @@ final class Helper {
 			default -> throw new IOException("모르는 요청입니다: " + op);
 		}
 		return "";
+	}
+
+	private static long totalMemoryMb() {
+		return ((com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean()).getTotalMemorySize() >> 20;
 	}
 
 	private GameServer server(JsonObject request) throws IOException {
@@ -111,31 +115,57 @@ final class Helper {
 		return entry.id();
 	}
 
-	/** Minecraft servers MCSManager knows and we do not. Only reads. */
-	private List<Map<String, String>> found() throws IOException {
-		var found = new ArrayList<Map<String, String>>();
-		if (!Files.isReadable(MCSM)) return found;
-		try (DirectoryStream<Path> files = Files.newDirectoryStream(MCSM, "*.json")) {
-			for (Path file : files) {
-				try {
-					var config = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-					String folder = text(config, "cwd");
-					if (!text(config, "type").startsWith("minecraft/java") || servers.values().stream().anyMatch(server -> server.entry.folder().equals(folder))) continue;
-					found.add(Map.of("name", text(config, "nickname"), "folder", folder, "command", text(config, "startCommand"), "stop", text(config, "stopCommand")));
-				} catch (IOException | RuntimeException e) {
-					// Not one of theirs.
-				}
+	/** How to rehearse a server. @param config and work are what the engine gets; @param problem why it cannot be done, or null */
+	record Plan(String config, String work, int plugins, boolean databases, String problem) {}
+
+	/** Uses the settings someone wrote for this server, or makes them from its start command. */
+	private Plan rehearsal(GameServer.Entry entry) throws IOException {
+		Path server = Path.of(entry.folder()), lab = folder.getParent(), own = lab.resolve("config.json");
+		int plugins = 0;
+		if (Files.isDirectory(server.resolve("plugins")))
+			try (var jars = Files.newDirectoryStream(server.resolve("plugins"), "*.jar")) {
+				for (Path ignored : jars) plugins++;
 			}
+		if (Files.exists(own)) {
+			var config = JsonParser.parseString(Files.readString(own)).getAsJsonObject();
+			if (text(config, "server").equals(entry.folder()))
+				return new Plan("config.json", text(config, "work"), plugins, config.has("mysql") || config.has("redis"), null);
 		}
-		found.sort((a, b) -> a.get("name").compareToIgnoreCase(b.get("name")));
-		return found;
+		if (!Files.exists(server.resolve("server.properties"))) return no(plugins, "Velocity 같은 프록시 서버는 아직 리허설할 수 없습니다.");
+		var words = GameServer.words(entry.command());
+		int jar = words.indexOf("-jar");
+		if (jar < 1 || jar + 1 >= words.size() || !words.getFirst().matches("(.*/)?java"))
+			return no(plugins, "시작 명령이 java로 시작하고 -jar가 있어야 리허설할 수 있습니다.\n지금 명령: " + entry.command());
+		if (words.stream().noneMatch(word -> word.startsWith("-Xmx"))) return no(plugins, "시작 명령에 -Xmx로 최대 메모리를 적어야 리허설할 수 있습니다.\n지금 명령: " + entry.command());
+		Path java = java(words.getFirst());
+		if (java == null) return no(plugins, "Java를 찾지 못했습니다: " + words.getFirst());
+		// shortcut: databases are blocked but not copied for servers without their own config.json; add a settings page before 1.0.
+		String work = lab.resolve("work-" + entry.id()).toString();
+		Path file = run(entry.id()).resolve("rehearsal.json");
+		var config = new LinkedHashMap<String, Object>();
+		config.put("server", entry.folder());
+		config.put("java", java.toString());
+		config.put("jar", words.get(jar + 1));
+		config.put("jvmArgs", words.subList(1, jar));
+		config.put("work", work);
+		write(file, GSON.toJson(config));
+		return new Plan(lab.relativize(file).toString(), work, plugins, false, null);
+	}
+
+	private static Plan no(int plugins, String problem) { return new Plan(null, null, plugins, false, problem); }
+
+	private static Path java(String name) throws IOException {
+		if (name.contains("/")) return Files.isExecutable(Path.of(name)) ? Path.of(name).toRealPath() : null;
+		for (String place : System.getenv("PATH").split(":"))
+			if (Files.isExecutable(Path.of(place, name))) return Path.of(place, name).toRealPath();
+		return null;
 	}
 
 	private Path run(String id) { return folder.resolve("run").resolve(id); }
 
 	private void save() throws IOException { write(folder.resolve("servers.json"), GSON.toJson(servers.values().stream().map(server -> server.entry).toList())); }
 
-	private static String text(JsonObject from, String name) {
+	static String text(JsonObject from, String name) {
 		return from.has(name) && from.get(name).isJsonPrimitive() ? from.get(name).getAsString() : "";
 	}
 

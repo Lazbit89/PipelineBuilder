@@ -16,10 +16,10 @@ public final class App {
 	public static void main(String[] args) throws Exception {
 		Path home = Path.of(System.getProperty("user.home"), ".rehearsal");
 		try {
-			var remote = new Remote(Settings.read(home.resolve("server.json")));
-			var session = new Session(remote, jars("engine.jar", "{gson,snakeyaml}-*.jar"));
+			Path file = home.resolve("server.json");
+			var remote = new Remote(Settings.read(file));
 			var servers = new Servers(remote, jars("helper.jar", "gson-*.jar"));
-			Thread.ofVirtual().start(session::refresh);
+			var session = new Session(remote, servers, jars("engine.jar", "{gson,snakeyaml}-*.jar"), file);
 			var window = new AtomicReference<Process>();
 			// Edge stays in the background after its window closes, so the page says when it goes.
 			var web = new Web(session, servers, () -> {

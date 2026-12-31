@@ -80,8 +80,10 @@ final class Web {
 				byte[] request = exchange.getRequestBody().readNBytes(100_000);
 				send(exchange, 200, "application/json", servers.ask(new String(request, StandardCharsets.UTF_8)));
 			}
-			case "POST /refresh" -> {
-				session.refresh();
+			case "POST /connect" -> send(exchange, 200, "application/json",
+					new Gson().toJson(session.connect(query(exchange, "ssh").strip(), "true".equals(query(exchange, "trust")))));
+			case "POST /select" -> {
+				session.select(query(exchange, "id"));
 				send(exchange, 200, "text/plain", "");
 			}
 			case "POST /cancel" -> {
@@ -93,7 +95,7 @@ final class Web {
 				try (var out = Files.newOutputStream(jar)) {
 					exchange.getRequestBody().transferTo(out);
 				}
-				if (session.start(jar, query(exchange, "name"), "true".equals(query(exchange, "native")))) {
+				if (session.start(jar, query(exchange, "name"), "true".equals(query(exchange, "quick")), "true".equals(query(exchange, "native")))) {
 					send(exchange, 200, "text/plain", "");
 				} else {
 					Files.delete(jar);

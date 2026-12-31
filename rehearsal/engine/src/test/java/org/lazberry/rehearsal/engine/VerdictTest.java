@@ -18,7 +18,7 @@ class VerdictTest {
 
 	private static Run calm() { return run(5, 500, 20_000, List.of(), List.of()); }
 
-	private static Verdict.Level level(Run before, Run after) { return Verdict.of(before, after, PLUGIN, PLUGIN).level(); }
+	private static Verdict.Level level(Run before, Run after) { return Verdict.of(before, after, PLUGIN, PLUGIN, 180).level(); }
 
 	@Test
 	void comparesTheNumbers() {

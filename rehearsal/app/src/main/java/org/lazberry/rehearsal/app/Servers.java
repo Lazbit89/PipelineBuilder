@@ -48,6 +48,12 @@ final class Servers {
 		return result.get("ok").toString();
 	}
 
+	/** The next request goes to the computer that is connected then. */
+	synchronized void disconnect() {
+		if (connection != null) connection.destroy();
+		connection = null;
+	}
+
 	private void connect() throws Exception {
 		String folder = remote.install("helper", helper);
 		var process = remote.talk("mkdir -p -m 700 helper && exec java -Xmx32m -XX:+UseSerialGC -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp '" + folder

@@ -15,14 +15,16 @@ record Verdict(Level level, List<String> reasons, List<String> unchecked) {
 		Level(String label) { this.label = label; }
 	}
 
-	/** @param replaced the version now on the server, or null for a new plugin */
-	static Verdict of(Run before, Run after, PluginJar replaced, PluginJar candidate) {
+	/** @param replaced the version now on the server, or null for a new plugin; @param measured seconds */
+	static Verdict of(Run before, Run after, PluginJar replaced, PluginJar candidate, int measured) {
 		var unchecked = new ArrayList<String>();
 		String connections = names(before, false);
 		String programs = names(before, true);
 		if (!connections.isEmpty()) unchecked.add("외부 연결이 막혀 확인하지 못한 곳: " + connections);
 		if (!programs.isEmpty()) unchecked.add("실행이 막힌 외부 프로그램: " + programs);
 		unchecked.add("접속자 없이 확인했습니다. 명령어, GUI, 전투 같은 플레이어 행동은 확인하지 않았습니다.");
+
+		if (measured < 60) unchecked.add("짧게 측정해서 렉과 늦게 나오는 에러는 놓칠 수 있습니다.");
 
 		if (before.failure() != null)
 			return new Verdict(Level.UNKNOWN, List.of("기존 버전이 " + before.failure() + ". 비교할 기준이 없습니다."), unchecked);

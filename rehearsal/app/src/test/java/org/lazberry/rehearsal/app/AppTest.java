@@ -15,9 +15,9 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AppTest {
-	private static final Remote REMOTE = new Remote(new Settings("main", "nobody@localhost", "lab"));
+	private static final Remote REMOTE = new Remote(new Settings("nobody@localhost", "lab"));
 
-	private static Session session() { return new Session(REMOTE, List.of()); }
+	private static Session session() { return new Session(REMOTE, new Servers(REMOTE, List.of()), List.of(), Path.of("unused")); }
 
 	@Test
 	void followsTheEngine() {
@@ -60,8 +60,20 @@ class AppTest {
 		Path file = folder.resolve("server.json");
 		Files.writeString(file, "{\"name\":\"a\",\"ssh\":\"-oProxyCommand=calc\",\"folder\":\"lab\"}");
 		assertThrows(Exception.class, () -> Settings.read(file));
-		Files.writeString(file, "{\"name\":\"a\",\"ssh\":\"me@host\",\"folder\":\"lab; reboot\"}");
+		Files.writeString(file, "{\"ssh\":\"me@host\",\"folder\":\"lab; reboot\"}");
 		assertThrows(Exception.class, () -> Settings.read(file));
+		new Settings("me@host:2222", "lab").write(file);
+		assertEquals("ssh -p 2222 me@host", Settings.read(file).command());
+		assertNull(Settings.read(folder.resolve("none.json")));
+	}
+
+	@Test
+	void saysWhatTheServersComputerLacks() {
+		String tools = "/usr/bin/setsid\n/usr/bin/mkfifo\n/usr/bin/bash\n";
+		assertEquals("NOTHING", Connect.judge("Linux\nopenjdk version \"25.0.5.1\" 2026-11-17\n" + tools + "made\n").need());
+		assertTrue(Connect.judge("Linux\nopenjdk version \"17.0.1\"\n" + tools + "made\n").command().contains("openjdk-21"));
+		assertTrue(Connect.judge("Linux\nbash: java: command not found\n" + tools + "made\n").command().contains("openjdk-21"));
+		assertEquals("FAILED", Connect.judge("Darwin\n").need());
 	}
 
 	@Test

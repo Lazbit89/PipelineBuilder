@@ -8,21 +8,33 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.function.Consumer;
 
 /** The server's computer, reached with the ssh program and the keys the user already has. */
 final class Remote {
-	private final Settings settings;
+	private volatile Settings settings;
 
+	/** @param settings null until a computer is connected */
 	Remote(Settings settings) { this.settings = settings; }
 
-	String name() { return settings.name(); }
+	/** Null until a computer is connected. */
+	Settings settings() { return settings; }
+
+	void use(Settings next) { settings = next; }
+
+	private Settings connected() throws IOException {
+		Settings now = settings;
+		if (now == null) throw new IOException("서버컴을 아직 연결하지 않았습니다.");
+		return now;
+	}
 
 	/** For the user to run: it needs their password on the server's computer. */
 	String setup() {
-		return "ssh -t " + settings.ssh() + " \"sudo cp " + settings.folder() + "/helper/mc-helper.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now mc-helper\"";
+		if (settings == null) return null;
+		return settings.command().replaceFirst("ssh", "ssh -t") + " \"sudo cp " + settings.folder() + "/helper/mc-helper.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now mc-helper\"";
 	}
 
 	/**
@@ -41,14 +53,14 @@ final class Remote {
 	}
 
 	/** Runs a command that reads what we write to it. */
-	Process talk(String command) throws IOException { return ssh("cd " + settings.folder() + " && " + command); }
+	Process talk(String command) throws IOException { return ssh("cd " + connected().folder() + " && " + command); }
 
 	/** Runs a bash script in the rehearsal folder. */
 	Process start(String script) throws IOException {
 		Process process = ssh("bash -s");
 		// Closing the input is what ends the script. Everything in it has to be a constant or a checked name.
 		try (var input = process.getOutputStream()) {
-			input.write(("cd " + settings.folder() + " || exit 97\n" + script + "\n").getBytes(StandardCharsets.UTF_8));
+			input.write(("cd " + connected().folder() + " || exit 97\n" + script + "\n").getBytes(StandardCharsets.UTF_8));
 		} catch (IOException e) {
 			// ssh is already gone; its output says why.
 		}
@@ -70,7 +82,7 @@ final class Remote {
 	}
 
 	void upload(Path file, String target) throws IOException, InterruptedException {
-		Process process = ssh("cat > " + settings.folder() + "/" + target);
+		Process process = ssh("cat > " + connected().folder() + "/" + target);
 		String message;
 		try (InputStream in = Files.newInputStream(file); var out = process.getOutputStream()) {
 			in.transferTo(out);
@@ -96,8 +108,14 @@ final class Remote {
 		};
 	}
 
-	private Process ssh(String command) throws IOException {
-		return new ProcessBuilder(List.of("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
-				"-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4", settings.ssh(), command)).redirectErrorStream(true).start();
+	private Process ssh(String command) throws IOException { return ssh(connected(), List.of(), command, null); }
+
+	/** @param folder to run ssh in, or null */
+	static Process ssh(Settings settings, List<String> options, String command, Path folder) throws IOException {
+		var line = new ArrayList<>(List.of("ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"));
+		line.addAll(options);
+		if (!settings.port().isEmpty()) line.addAll(List.of("-p", settings.port()));
+		line.addAll(List.of(settings.target(), command));
+		return new ProcessBuilder(line).directory(folder == null ? null : folder.toFile()).redirectErrorStream(true).start();
 	}
 }

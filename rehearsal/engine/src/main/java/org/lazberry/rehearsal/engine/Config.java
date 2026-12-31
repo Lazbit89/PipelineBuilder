@@ -36,6 +36,9 @@ public record Config(String server, String java, String jar, List<String> jvmArg
 		spareMemoryMb = spareMemoryMb == null ? 2048 : spareMemoryMb;
 	}
 
+	/** Finds errors and plugins that are off; too short for lag. */
+	Config quick() { return new Config(server, java, jar, jvmArgs, work, startup, 10, 20, spareMemoryMb, mysql, redis); }
+
 	private static final String ADDRESS = "[A-Za-z0-9._-]+:\\d{1,5}";
 
 	static Config read(Path file) throws IOException {

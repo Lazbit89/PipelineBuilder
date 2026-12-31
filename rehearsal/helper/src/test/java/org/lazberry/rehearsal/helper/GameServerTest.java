@@ -19,6 +19,22 @@ class GameServerTest {
 	}
 
 	@Test
+	void guessesHowToStartAServer(@TempDir Path folder) throws Exception {
+		assertNull(Finder.command(folder, false, 32000));
+		for (String name : List.of("helper.jar", "paper-1.21.jar")) {
+			var manifest = new java.util.jar.Manifest();
+			manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+			manifest.getMainAttributes().putValue("Main-Class", "x.Main");
+			new java.util.jar.JarOutputStream(Files.newOutputStream(folder.resolve(name)), manifest).close();
+		}
+		assertEquals("java -Xms4G -Xmx4G -jar paper-1.21.jar nogui", Finder.command(folder, false, 32000));
+		Files.writeString(folder.resolve("start.sh"), "#!/bin/bash\njava -Xmx$MEM -jar a.jar\n");
+		assertEquals("java -Xms1G -Xmx1G -jar paper-1.21.jar nogui", Finder.command(folder, false, 2000));
+		Files.writeString(folder.resolve("start.sh"), "cd x\r\njava -Xms8G -Xmx8G -jar server.jar nogui\r\npause\r\n");
+		assertEquals("java -Xms8G -Xmx8G -jar server.jar nogui", Finder.command(folder, false, 32000));
+	}
+
+	@Test
 	void readsWhereAServerListens(@TempDir Path folder) throws Exception {
 		assertNull(GameServer.address(folder));
 		Files.writeString(folder.resolve("velocity.toml"), "# bind = \"1.1.1.1:1\"\nbind = \"0.0.0.0:25577\"\n");

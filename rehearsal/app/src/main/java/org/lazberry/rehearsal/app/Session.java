@@ -1,7 +1,7 @@
 package org.lazberry.rehearsal.app;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,80 +16,118 @@ import java.util.regex.Pattern;
 final class Session {
 	record Past(String id, String level, String version) {}
 
-	/** What the page draws. @param stopped why there is no verdict, or null; @param needsNative the user may agree and go on; @param setup the command that makes the helper start with the server's computer */
-	record State(String name, String server, int plugins, boolean databases, String problem, List<Past> history,
-	             boolean running, String file, String step, long startedAt, List<String> enabled, List<String> log, String stopped, boolean needsNative, String result, String setup) {}
+	/** What the page draws. @param ssh the connected computer, or null; @param target the server that plugins, databases, problem and history are about; @param runs the server of the current or last rehearsal; @param stopped why there is no verdict, or null; @param needsNative the user may agree and go on; @param setup the command that makes the helper start with the server's computer */
+	record State(String ssh, String target, int plugins, boolean databases, String problem, List<Past> history,
+	             boolean running, String runs, String file, String step, long startedAt, List<String> enabled, List<String> log, String stopped, boolean needsNative, String result, String setup) {}
 
 	private static final int LOG_LINES = 400;
 	private static final Pattern ENABLING = Pattern.compile("^\\[[\\d:]+ INFO]: \\[[^\\]]+] Enabling (.+) v\\S+");
 
 	private final Remote remote;
+	private final Servers servers;
 	private final List<Path> engine;
+	private final Path file;
+	private final Connect connect = new Connect(Path.of(System.getProperty("user.home"), ".ssh"));
 
-	private String server = "", problem;
-	private int plugins;
-	private boolean databases;
+	/** How the helper says to rehearse a server. @param config and work are on its computer; @param problem why it cannot be done, or null */
+	private record Plan(String config, String work, int plugins, boolean databases, String problem) {}
+
+	private String target, problem;
+	private Plan plan;
 	private List<Past> history = List.of();
 
 	private boolean running, needsNative, cancelled;
-	private String file, step, stopped, result, pid;
+	private String runs, jarName, step, stopped, result, pid;
+	private Plan used;
 	private long startedAt;
 	private final ArrayDeque<String> log = new ArrayDeque<>();
 	private final List<String> enabled = new ArrayList<>();
 	private Process tail;
 
-	/** @param engine the engine's jars, engine.jar first */
-	Session(Remote remote, List<Path> engine) {
+	/** @param engine the engine's jars, engine.jar first; @param file remembers the connected computer */
+	Session(Remote remote, Servers servers, List<Path> engine, Path file) {
 		this.remote = remote;
+		this.servers = servers;
 		this.engine = engine;
+		this.file = file;
+	}
+
+	/** Moves on to another computer once everything needed is there. */
+	Connect.Answer connect(String ssh, boolean trust) throws Exception {
+		Settings old = remote.settings();
+		var next = new Settings(ssh, old != null && old.ssh().equals(ssh) ? old.folder() : "rehearsal");
+		synchronized (this) {
+			if (running) throw new IOException("리허설이 끝난 뒤에 바꿀 수 있습니다.");
+		}
+		var answer = connect.attempt(next, trust);
+		if (!answer.need().equals("NOTHING")) return answer;
+		next.write(file);
+		remote.use(next);
+		servers.disconnect();
+		synchronized (this) {
+			target = problem = runs = stopped = result = null;
+			plan = null;
+			history = List.of();
+		}
+		return answer;
 	}
 
 	synchronized State state() {
-		return new State(remote.name(), server, plugins, databases, problem, history,
-				running, file, step, startedAt, List.copyOf(enabled), List.copyOf(log), stopped, needsNative, result, remote.setup());
+		return new State(remote.settings() == null ? null : remote.settings().ssh(), target, plan == null ? 0 : plan.plugins, plan != null && plan.databases, problem, history,
+				running, runs, jarName, step, startedAt, List.copyOf(enabled), List.copyOf(log), stopped, needsNative, result, remote.setup());
 	}
 
-	void refresh() {
+	/** Learns how to rehearse this server and what came of it before. */
+	void select(String id) {
+		Plan next = null;
+		var past = new ArrayList<Past>();
+		String wrong;
 		try {
-			var config = JsonParser.parseString(remote.output("cat config.json")).getAsJsonObject();
-			String folder = config.get("server").getAsString();
-			int count = Integer.parseInt(remote.output("ls -- " + quote(folder) + "/plugins/*.jar | wc -l").strip());
-			var past = new ArrayList<Past>();
-			remote.output("""
-					ls -r work/results 2>/dev/null | head -30 | while read -r id; do
-					  f=work/results/$id/result.json; [ -f "$f" ] || continue
+			var request = new JsonObject();
+			request.addProperty("op", "rehearsal");
+			request.addProperty("id", id);
+			next = new Gson().fromJson(servers.ask(request.toString()), Plan.class);
+			wrong = next.problem;
+			if (wrong == null) remote.output("""
+					ls -r %1$s/results 2>/dev/null | head -30 | while read -r id; do
+					  f=%1$s/results/$id/result.json; [ -f "$f" ] || continue
 					  echo "$id $(sed -nE 's/^    "level": "([A-Z]+)",?$/\\1/p' "$f" | head -1) $(sed -nE 's/^  "newVersion": "(.*)",?$/\\1/p' "$f" | head -1)"
-					done""").lines().map(line -> line.split(" ", 3)).filter(parts -> parts.length == 3 && isId(parts[0]))
+					done""".formatted(quote(next.work))).lines().map(line -> line.split(" ", 3)).filter(parts -> parts.length == 3 && isId(parts[0]))
 					.forEach(parts -> past.add(new Past(parts[0], parts[1], parts[2])));
-			synchronized (this) {
-				server = folder;
-				plugins = count;
-				databases = config.has("mysql") || config.has("redis");
-				history = past;
-				problem = null;
-			}
 		} catch (Exception e) {
-			synchronized (this) {
-				problem = e instanceof IOException ? e.getMessage() : "서버컴의 config.json을 읽을 수 없습니다: " + e.getMessage();
-			}
+			wrong = e.getMessage();
+		}
+		synchronized (this) {
+			target = id;
+			plan = next;
+			history = past;
+			problem = wrong;
 		}
 	}
 
 	/** @return result.json as the engine wrote it */
 	String result(String id) throws Exception {
 		if (!isId(id)) throw new IOException("없는 기록입니다.");
-		return remote.output("cat work/results/" + id + "/result.json");
+		String work;
+		synchronized (this) {
+			if (plan == null || plan.work == null) throw new IOException("없는 기록입니다.");
+			work = plan.work;
+		}
+		return remote.output("cat " + quote(work) + "/results/" + id + "/result.json");
 	}
 
 	private static boolean isId(String id) { return id.matches("\\d{8}-\\d{6}-\\d{3}"); }
 
 	/** @param jar a temporary file, deleted when done; @return false when a rehearsal is already running */
-	boolean start(Path jar, String name, boolean allowNative) {
+	boolean start(Path jar, String name, boolean quick, boolean allowNative) throws IOException {
 		synchronized (this) {
 			if (running) return false;
+			if (plan == null || problem != null) throw new IOException(problem == null ? "서버를 먼저 고르세요." : problem);
+			used = plan;
+			runs = target;
 			running = true;
 			needsNative = cancelled = false;
-			file = name;
+			jarName = name;
 			step = "올리기";
 			stopped = result = pid = null;
 			startedAt = System.currentTimeMillis();
@@ -99,7 +137,7 @@ final class Session {
 		Thread.ofVirtual().start(() -> {
 			String failure = null;
 			try {
-				failure = rehearse(jar, name, allowNative);
+				failure = rehearse(jar, name, quick, allowNative);
 			} catch (Exception e) {
 				failure = e.getMessage();
 			}
@@ -109,7 +147,9 @@ final class Session {
 				// The system's temp folder is cleaned anyway.
 			}
 			endTail();
-			refresh();
+			String about;
+			synchronized (this) { about = target; }
+			if (about != null) select(about);
 			synchronized (this) {
 				if (cancelled) stopped = "중단했습니다. 남은 복제본은 다음 리허설을 시작할 때 지워집니다.";
 				else if (result == null && stopped == null) stopped = failure;
@@ -119,7 +159,7 @@ final class Session {
 		return true;
 	}
 
-	private String rehearse(Path jar, String name, boolean allowNative) throws Exception {
+	private String rehearse(Path jar, String name, boolean quick, boolean allowNative) throws Exception {
 		String lib = remote.install("engine", engine);
 		// Two uploads of the same name must not meet.
 		String upload = "uploads/" + UUID.randomUUID();
@@ -128,12 +168,12 @@ final class Session {
 
 		int code = remote.run("""
 				umask 077
-				[ -f env.sh ] && . ./env.sh
-				java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%s/*" org.lazberry.rehearsal.engine.Main --config config.json --plugin %s/%s %s </dev/null 2>&1 &
+				[ %s = config.json ] && [ -f env.sh ] && . ./env.sh
+				java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%s/*" org.lazberry.rehearsal.engine.Main --config %s --plugin %s/%s %s </dev/null 2>&1 &
 				echo "pid $!"
 				wait $!; code=$?
 				rm -rf %s
-				exit $code""".formatted(lib, upload, safe(name), allowNative ? "--allow-native" : "", upload), this::line);
+				exit $code""".formatted(quote(used.config), lib, quote(used.config), upload, safe(name), (quick ? "--quick " : "") + (allowNative ? "--allow-native" : ""), upload), this::line);
 		if (code == 255) return "서버컴과 연결이 끊겼습니다. 리허설은 서버컴에서 계속되고, 끝나면 최근 리허설에 나타납니다.";
 		return "리허설이 결과 없이 끝났습니다 (" + code + ").";
 	}
@@ -171,7 +211,7 @@ final class Session {
 		synchronized (this) { engine = pid; }
 		if (engine == null || !engine.matches("\\d+")) return;
 		try {
-			Process process = remote.start("exec tail -n +1 --pid=" + engine + " -F \"$(ls -d work/results/*/ | tail -1)" + version + "/console.log\" 2>/dev/null");
+			Process process = remote.start("exec tail -n +1 --pid=" + engine + " -F \"$(ls -d " + quote(used.work) + "/results/*/ | tail -1)" + version + "/console.log\" 2>/dev/null");
 			synchronized (this) { tail = process; }
 			Thread.ofVirtual().start(() -> {
 				try {

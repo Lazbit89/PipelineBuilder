@@ -3,7 +3,7 @@ package org.lazberry.rehearsal.engine;
 import java.nio.file.Path;
 
 public final class Main {
-	private static final String USAGE = "사용법: rehearse --config rehearsal.json --plugin 새버전.jar [--allow-native]";
+	private static final String USAGE = "사용법: rehearse --config rehearsal.json --plugin 새버전.jar [--quick] [--allow-native]";
 
 	public static void main(String[] args) {
 		System.exit(run(args));
@@ -12,10 +12,11 @@ public final class Main {
 	/** 0 pass, 1 caution, 2 danger, 3 no verdict. */
 	static int run(String[] args) {
 		Path config = null, plugin = null;
-		boolean allowNatives = false;
+		boolean allowNatives = false, quick = false;
 		for (int i = 0; i < args.length; i++) {
 			switch (args[i]) {
 				case "--allow-native" -> allowNatives = true;
+				case "--quick" -> quick = true;
 				case "--config" -> config = i + 1 < args.length ? Path.of(args[++i]) : null;
 				case "--plugin" -> plugin = i + 1 < args.length ? Path.of(args[++i]) : null;
 				default -> {
@@ -29,7 +30,7 @@ public final class Main {
 			return 3;
 		}
 		try {
-			var result = Rehearsal.run(Config.read(config), plugin, allowNatives, step -> System.out.println("· " + step));
+			var result = Rehearsal.run(quick ? Config.read(config).quick() : Config.read(config), plugin, allowNatives, step -> System.out.println("· " + step));
 			Verdict verdict = result.verdict();
 			System.out.println("\n판정: " + verdict.level().label);
 			verdict.reasons().forEach(reason -> System.out.println("  - " + reason));
