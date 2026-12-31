@@ -51,13 +51,21 @@ final class Databases {
 				mysql.password(), "MYSQL_PWD", null, "실제 MySQL에 접속할 수 없습니다").strip());
 	}
 
+	static void dump(Config config, Path file) throws IOException, InterruptedException {
+		if (config.mysql() != null) dump(config.mysql(), file);
+	}
+
+	private static void dump(Config.MySql mysql, Path file) throws IOException, InterruptedException {
+		var command = client(mysql, mysql.mysqldump(), "--single-transaction", "--no-tablespaces", "--routines", "--triggers",
+				"--set-gtid-purged=OFF", "--result-file=" + file, "--databases");
+		command.addAll(mysql.databases());
+		run(command, mysql.password(), "MYSQL_PWD", null, "MySQL을 복사하지 못했습니다");
+	}
+
 	void copyOriginals() throws Exception {
 		if (mysql != null) {
 			Path dump = run.resolve("dump.sql");
-			var command = client(mysql, mysql.mysqldump(), "--single-transaction", "--no-tablespaces", "--routines", "--triggers",
-					"--set-gtid-purged=OFF", "--result-file=" + dump, "--databases");
-			command.addAll(mysql.databases());
-			run(command, mysql.password(), "MYSQL_PWD", null, "MySQL을 복사하지 못했습니다");
+			dump(mysql, dump);
 
 			Path data = run.resolve("mysql-base");
 			Files.createDirectories(data);

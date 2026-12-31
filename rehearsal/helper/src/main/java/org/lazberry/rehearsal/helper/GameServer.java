@@ -133,6 +133,23 @@ final class GameServer {
 		}
 	}
 
+	/** Whether a deploy has the server to itself. */
+	boolean busy() throws IOException {
+		Path file = run.resolve("hold");
+		if (!Files.exists(file)) return false;
+		String[] parts = Files.readString(file).split(" ");
+		return parts[1].equals(identity(Long.parseLong(parts[0])));
+	}
+
+	/** Until that process ends. */
+	void hold(ProcessHandle deploy) throws IOException { write("hold", deploy.pid() + " " + identity(deploy.pid())); }
+
+	/** Throws when a program is using the folder, the world or the port. */
+	void checkFree() throws IOException {
+		if (alive()) throw new IOException("서버가 켜져 있습니다.");
+		checkFree(Path.of(entry.folder()));
+	}
+
 	/** Two servers in one folder would destroy the world, so anything that looks like one stops the start. */
 	private static void checkFree(Path folder) throws IOException {
 		if (!Files.isDirectory(folder)) throw new IOException("서버 폴더가 없습니다: " + folder);
@@ -257,8 +274,9 @@ final class GameServer {
 			long now = System.currentTimeMillis();
 			deaths.removeIf(at -> now - at > DEATHS_WITHIN);
 			deaths.add(now);
-			again = entry.autoRestart() && deaths.size() < MAX_DEATHS;
-			problem = entry.autoRestart() ? "10분 안에 " + MAX_DEATHS + "번 꺼져서 다시 켜지 않았습니다. 콘솔에서 원인을 확인하세요." : "서버가 갑자기 꺼졌습니다. 콘솔에서 원인을 확인하세요.";
+			boolean restarts = entry.autoRestart() && !busy(); // a deploy decides itself what comes next
+			again = restarts && deaths.size() < MAX_DEATHS;
+			problem = restarts ? "10분 안에 " + MAX_DEATHS + "번 꺼져서 다시 켜지 않았습니다. 콘솔에서 원인을 확인하세요." : "서버가 갑자기 꺼졌습니다. 콘솔에서 원인을 확인하세요.";
 		}
 		if (!again) {
 			want(Want.OFF);

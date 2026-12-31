@@ -82,6 +82,10 @@ final class Web {
 			}
 			case "POST /connect" -> send(exchange, 200, "application/json",
 					new Gson().toJson(session.connect(query(exchange, "ssh").strip(), "true".equals(query(exchange, "trust")))));
+			case "POST /deploy", "POST /revert" -> {
+				session.deploy(call.substring(6), query(exchange, "id"), query(exchange, "what"));
+				send(exchange, 200, "text/plain", "");
+			}
 			case "POST /select" -> {
 				session.select(query(exchange, "id"));
 				send(exchange, 200, "text/plain", "");

@@ -15,6 +15,9 @@ record Verdict(Level level, List<String> reasons, List<String> unchecked) {
 		Level(String label) { this.label = label; }
 	}
 
+	/** How the reason starts when the new version changes the databases. */
+	static final String SCHEMA = "DB 구조를 바꿈";
+
 	/** @param replaced the version now on the server, or null for a new plugin; @param measured seconds */
 	static Verdict of(Run before, Run after, PluginJar replaced, PluginJar candidate, int measured) {
 		var unchecked = new ArrayList<String>();
@@ -62,7 +65,7 @@ record Verdict(Level level, List<String> reasons, List<String> unchecked) {
 			var changed = new ArrayList<String>();
 			after.schema().stream().filter(column -> !before.schema().contains(column)).forEach(column -> changed.add("+ " + column));
 			before.schema().stream().filter(column -> !after.schema().contains(column)).forEach(column -> changed.add("- " + column));
-			if (!changed.isEmpty()) caution.add("DB 구조를 바꿈 (배포 후 자동으로 되돌릴 수 없음): " + String.join(", ", changed));
+			if (!changed.isEmpty()) caution.add(SCHEMA + " (배포 후 자동으로 되돌릴 수 없음): " + String.join(", ", changed));
 		}
 
 		Set<String> tried = before.blocked().stream().map(Verdict::connection).collect(Collectors.toSet());

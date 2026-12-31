@@ -59,6 +59,7 @@ nav button span:not([class]){overflow:hidden;text-overflow:ellipsis;white-space:
 .apps{grid-column:1/-1;border-right:0;display:flex;gap:4px;padding:8px 12px;background:var(--side);border-bottom:1px solid var(--line)}
 .apps button{width:auto;height:32px;padding:0 16px;border:0;border-radius:6px;background:none;color:var(--dim);font-weight:600}.apps button:hover{color:var(--text)}.apps button[aria-current=true]{background:var(--sel);color:var(--text)}
 #dev{grid-column:1/-1;overflow:auto;padding:32px 24px}#dev>*{max-width:712px}#dev h1+p{color:var(--dim);margin-top:4px}#dev h2{font-size:15px;font-weight:600;margin:28px 0 4px}#dev dl{margin:0}#dev dl div{display:grid;grid-template-columns:130px 1fr;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}#dev dd{margin:0;color:var(--dim)}
+.plan{padding:22px 24px 32px;overflow:auto}.plan>*{max-width:712px}.plan h2{font-size:24px;font-weight:600;line-height:1.3}.plan h3{margin:22px 0 4px}.plan li{padding:4px 0 4px 16px;position:relative}.plan li::before{content:"";position:absolute;left:2px;top:13px;width:5px;height:5px;border-radius:50%;background:var(--dim)}.plan .do{display:flex;gap:10px;margin-top:26px}.top .do{display:flex;gap:10px;margin-top:14px;align-items:center;color:var(--dim)}.top p{white-space:pre-line}
 .empty p{white-space:pre-line}.empty .pick,.empty .go{margin-top:18px}.drop{outline:2px dashed var(--accent);outline-offset:-12px}
 </style></head><body>
 <nav class="apps" aria-label="화면"><button data-area="server" aria-current="true">서버</button><button data-area="dev" aria-current="false">개발자</button></nav>
@@ -67,14 +68,14 @@ nav button span:not([class]){overflow:hidden;text-overflow:ellipsis;white-space:
 <h2>1.1에 들어갈 것</h2><dl><div><dt>새 프로젝트</dt><dd>기본 Paper나 LRF 중에 골라 폴더와 설정 파일을 만듭니다.</dd></div><div><dt>의존성 추가</dt><dd>고른 라이브러리를 넣습니다. 바뀔 내용을 먼저 보여줍니다.</dd></div><div><dt>LRF 코드 추가</dt><dd>명령어, 리스너, 설정, 스케줄 클래스를 만듭니다.</dd></div></dl></section>
 <nav id="side" aria-label="서버"><h2>내 서버</h2><ul id="servers"></ul><h2>서버컴</h2><ul id="host"></ul></nav>
 <main><header><div><h1 id="title">서버</h1><p id="about">서버컴에 연결하는 중</p></div><div id="controls"></div></header>
-<div class="tabs" id="tabs" hidden><nav aria-label="보기"><button data-tab="console">콘솔</button><button data-tab="rehearsal">리허설</button><button data-tab="settings">설정</button></nav><form id="rehearse"><input type="file" id="file" accept=".jar" hidden><button type="button" class="pick" id="pick">새 JAR 선택</button><label id="fast"><input type="checkbox" id="quick">빠르게 (약 3분)</label><button class="go" id="go" disabled>리허설 시작</button></form></div>
-<div class="work solo" id="work"><aside class="side"><ol class="steps" id="steps" aria-label="진행 단계"></ol><h2>최근 리허설</h2><ul id="history"></ul></aside><section class="view" id="view"></section></div></main>
+<div class="tabs" id="tabs" hidden><nav aria-label="보기"><button data-tab="console">콘솔</button><button data-tab="rehearsal">리허설</button><button data-tab="deploy">배포</button><button data-tab="settings">설정</button></nav><form id="rehearse"><input type="file" id="file" accept=".jar" hidden><button type="button" class="pick" id="pick">새 JAR 선택</button><label id="fast"><input type="checkbox" id="quick">빠르게 (약 3분)</label><button class="go" id="go" disabled>리허설 시작</button></form></div>
+<div class="work solo" id="work"><aside class="side"><ol class="steps" id="steps" aria-label="진행 단계"></ol><h2 id="past">최근 리허설</h2><ul id="history"></ul></aside><section class="view" id="view"></section></div></main>
 <script>
 const $=q=>document.querySelector(q),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const token=location.hash.slice(1),ICON={c:'M3 8.5l3.2 3L13 4.5',x:'M4 4l8 8M12 4l-8 8',w:'M8 3v6M8 12.6v.1'},icon=k=>`<svg class="${k}" viewBox="0 0 16 16" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
 const LEVEL={PASS:['통과','ok','c','새 문제가 없습니다'],CAUTION:['주의','warn','w','확인하고 배포하세요'],DANGER:['위험','bad','x','배포하지 마세요'],UNKNOWN:['판정 불가','unknown','w','비교하지 못했습니다']};
 const TEXT={'올리기':'새 버전을 서버컴으로 보냅니다.','사전 점검':'서버가 꺼져 있는지, 메모리와 디스크가 충분한지 확인합니다.','연결 차단 시험':'복제본이 실제 DB와 외부에 연결되지 않는지 시험합니다.','서버 복제':'서버 폴더를 복사합니다.','DB 복제':'MySQL과 Redis의 임시 복사본을 만듭니다.','기존 버전 실행':'지금 쓰는 버전을 켜고 측정합니다.','새 버전 실행':'새 버전을 켜고 같은 방법으로 측정합니다.','복제본 정리':'복제본과 임시 DB를 지웁니다.'};
-let area='server',srv=null,tab='console',seen=null,panel={servers:[]},state={history:[],log:[]},shown=null,file=null,lastLog='',view='';
+let deploys=[],deploysOf=null,plan=null,area='server',srv=null,tab='console',seen=null,panel={servers:[]},state={history:[],log:[]},shown=null,file=null,lastLog='',view='';
 
 async function call(path,options={}){const r=await fetch(path,{...options,headers:{'X-Token':token}});if(!r.ok)throw new Error(await r.text());return r}
 const names=()=>Object.keys(TEXT).slice(1).filter(s=>s!='DB 복제'||state.databases).concat('판정');
@@ -85,6 +86,13 @@ function empty(title,text,extra=''){$('#view').style.gridTemplateRows='1fr';$('#
 const server=()=>panel.servers.find(s=>s.id==srv),mine=()=>state.running&&state.runs==srv,rehearsable=()=>state.target==srv&&!state.problem;
 let selecting=null;
 async function select(){if(selecting==srv)return;selecting=srv;try{await call('/select?id='+encodeURIComponent(srv),{method:'POST'})}catch(e){}selecting=null;poll()}
+const OUTCOME={DONE:['배포 완료','ok','c'],REVERTED:['되돌림','warn','w'],STOPPED:['배포 안 함','unknown','w'],FAILED:['복구 실패','bad','x']};
+const FORWARD=['확인','알림','종료','백업','교체','시작','지켜보기'],DOING={'확인':'리허설한 뒤로 바뀐 것이 없는지 확인합니다.','알림':'접속자에게 재시작을 알리고 30초 기다립니다.','종료':'서버를 끕니다. 최대 2분 걸립니다.','백업':'지금 쓰는 JAR과 설정 폴더를 복사합니다.','교체':'새 JAR을 넣습니다.','시작':'서버가 켜지기를 기다립니다. 최대 5분 걸립니다.','지켜보기':'2분 동안 새 에러가 나오는지 확인합니다.','되돌리기':'이전 JAR과 설정으로 되돌리고 다시 켜서 확인합니다.'};
+/** A deploy without an outcome is either going on or was cut off. */
+const going=d=>!d.outcome&&server()?.busy,deployLook=d=>d.outcome?OUTCOME[d.outcome]:going(d)?['진행 중','','']:['멈춤','bad','x'];
+function deploySteps(d){const at=d?FORWARD.indexOf(d.step):-1,back=d&&(d.reverting||d.step=='되돌리기'),all=back?[...FORWARD,'되돌리기']:FORWARD,now=back?all.length-1:at,over=d&&d.outcome;
+ $('#steps').innerHTML=all.map((s,i)=>{const c=!d?'':over=='DONE'||i<now&&!back?'done':back&&i<now?'done':i==now?(over=='REVERTED'?'done':over||!going(d)?(over=='STOPPED'?'unknown':'fail'):'now'):'';return `<li class="${c}"${c=='now'?' aria-current="step"':''}><i>${icon('c')+icon('x')+icon('w')}</i><span>${s}</span></li>`}).join('')}
+async function loadDeploys(){const id=srv,mine=turn;try{const next=await ask({op:'deploys',id});if(mine!=turn)return;deploys=next;deploysOf=id}catch(e){}}
 /** Redraws only what changed, so the keyboard does not lose its place. */
 function put(q,html){const e=$(q);if(e.dataset.html==html)return;const a=document.activeElement,k=e.contains(a)&&(a.dataset.srv?`[data-srv="${a.dataset.srv}"]`:a.dataset.id&&`[data-id="${a.dataset.id}"]`);e.dataset.html=html;e.innerHTML=html;if(k)e.querySelector(k)?.focus()}
 function chrome(){
@@ -93,10 +101,12 @@ function chrome(){
  put('#servers',panel.servers.map(x=>`<li><button data-srv="${x.id}" aria-current="${x.id==srv}" title="${esc(x.name)}"><i class="dot ${x.status||''}${x.problem&&x.status=='OFF'?' trouble':''}"></i><span>${esc(x.name)}</span><small>${STATUS[x.status]}</small></button></li>`).join('')+`<li><button data-srv="add" aria-current="${srv=='add'}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>서버 추가</span></button></li>`);
  $('#title').textContent=s?s.name:srv=='add'?'서버 추가':srv=='host'?'서버컴 연결':'서버';$('#about').textContent=panelDown?'연결 안 됨':s?s.folder:srv?'':'서버컴에 연결하는 중';
  put('#controls',!s?'':s.status=='OFF'?`<button class="${tab=='console'?'go':'pick'}" data-op="start">켜기</button>`:s.status=='STOPPING'?'<button class="pick danger" data-op="kill">강제로 끄기</button>':'<button class="pick" data-op="restart">재시작</button><button class="pick" data-op="stop">끄기</button>');
- document.querySelectorAll('#controls button').forEach(b=>b.disabled=!!panelDown);
+ document.querySelectorAll('#controls button').forEach(b=>b.disabled=!!panelDown||s?.busy);
  $('#tabs').hidden=!s;document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-current',b.dataset.tab==tab));
- $('[data-tab=rehearsal]').textContent=mine()?'리허설 (진행 중)':'리허설';
- const on=s&&tab=='rehearsal'&&(can||mine());$('#rehearse').hidden=!on;$('#fast').hidden=state.running;$('#work').className=on?'work':'work solo';if(!on)return;
+ $('[data-tab=rehearsal]').textContent=mine()?'리허설 (진행 중)':'리허설';$('[data-tab=deploy]').textContent=s?.busy?'배포 (진행 중)':'배포';
+ const on=s&&tab=='rehearsal'&&(can||mine());$('#rehearse').hidden=!on;$('#fast').hidden=state.running;$('#work').className=on||s&&tab=='deploy'&&deploysOf==srv?'work':'work solo';$('#past').textContent=tab=='deploy'?'배포 기록':'최근 리허설';
+ if(s&&tab=='deploy')put('#history',(deploysOf==srv?deploys:[]).map(d=>{const l=deployLook(d);return `<li><button data-deploy="${d.id}" aria-current="${d.id==shown}" title="${esc((d.plugin||'')+' '+(d.newVersion||''))}"><span class="${l[1]}" style="display:flex;justify-content:center;width:16px">${l[2]?icon(l[2]):'●'}</span>${l[0]}<small>${when(d.id)}</small></button></li>`}).join('')||'<li style="padding:4px 12px;color:var(--dim)">아직 없습니다</li>');
+ if(!on)return;
  put('#history',state.history.map(h=>{const l=LEVEL[h.level]||LEVEL.UNKNOWN;return `<li><button data-id="${h.id}" aria-current="${h.id==shown}" title="${esc(h.version)}"><span class="${l[1]}" style="display:flex">${icon(l[2])}</span>${l[0]}<small>${when(h.id)}</small></button></li>`}).join('')||'<li style="padding:4px 12px;color:var(--dim)">아직 없습니다</li>');
  $('#pick').textContent=mine()?state.file:file?file.name:'새 JAR 선택';$('#pick').disabled=state.running;
  $('#go').disabled=state.running||!file||!!state.problem;$('#go').textContent=mine()?'리허설 중':state.running?'다른 서버 리허설 중':'리허설 시작'}
@@ -109,11 +119,33 @@ function draw(){
   if(state.problem&&!mine()){if(view!='no'+state.problem){view='no'+state.problem;empty('이 서버는 지금 리허설할 수 없습니다',state.problem,'<button class="go" id="again">다시 확인</button>')}return}
   if(!shown&&!state.running&&state.runs==srv&&state.result&&state.result!=seen){seen=state.result;return open(state.result)}
   if(!shown)home();return}
+ if(tab=='deploy')return deployTab(s);
  if(tab=='settings'){if(view!='set')settingsPage(s);return}
  if(view!='srv')serverPage();facts()}
+function deployTab(s){
+ if(plan&&plan.srv==srv){if(view!='plan')planPage(s);return}
+ if(deploysOf!=srv){if(view!='wait'){view='wait';empty('배포 기록을 불러오는 중','')}return}
+ const live=deploys.find(going),d=live||deploys.find(x=>x.id==shown);if(live)shown=live.id;
+ if(!d){deploySteps(null);if(view!='nodeploy'){view='nodeploy';empty(deploys.length?'기록을 고르거나 새로 배포하세요':'아직 배포한 적이 없습니다','리허설을 통과한 결과 화면에서 배포를 누르면 백업하고, 바꾸고, 켜 보고, 고장 나면 되돌립니다.','<button class="go" data-tab="rehearsal">리허설로 가기</button>')}return}
+ deploySteps(d);const key='deploy'+d.id+d.step+d.outcome+!!live;
+ if(view!=key){view=key;from=-1;const l=deployLook(d),bad=[...(d.problems||[]).map(p=>[p,'']),...(d.others||[]).map(p=>[p,'다른 곳의 새 에러'])];
+  const can=!live&&(!d.outcome||d.outcome=='FAILED'||d.outcome=='DONE')&&!deploys.some(x=>x.id>d.id&&x.changed&&x.outcome!='REVERTED')&&(d.changed||!d.outcome);
+  const say=live?(d.message?d.message+'\n':'')+DOING[d.step]:d.outcome=='REVERTED'?d.message+'\n서버는 배포 전 상태로 다시 켜졌습니다.':d.message||(d.outcome=='DONE'?'새 버전이 켜졌고, 지켜보는 동안 새 문제가 없었습니다.':d.outcome?'':d.changed?'서버의 파일을 바꾸던 중에 멈췄습니다. 아래 버튼을 누르면 이전 버전으로 되돌립니다.':'서버의 파일을 바꾸기 전에 멈췄습니다.');
+  const split=live||bad.length;$('#view').style.gridTemplateRows=split?'auto minmax(0,1fr)':'1fr';
+  $('#view').innerHTML=`<div class="top" aria-live="polite"><h2 class="${live?'':l[1]}">${live?'':icon(l[2])}${live?esc(d.step):l[0]}</h2><p>${esc(d.plugin||'')} ${esc(d.oldVersion||'(없음)')} → ${esc(d.newVersion||'')}</p><p>${esc(say)}</p>${can?`<div class="do"><button class="pick${d.outcome=='DONE'?'':' danger'}" data-revert="${d.id}">${d.changed?'이전 버전으로 되돌리기':'정리하기'}</button></div>`:''}</div>${live?'<div class="console" style="grid-template-rows:minmax(0,1fr);border-bottom:0"><pre class="log" tabindex="0" aria-label="서버 콘솔"></pre></div>':bad.length?`<div class="split" style="border-bottom:0"><ul class="list" aria-label="에러">${bad.map(([p,w],i)=>`<li style="padding:0"><button data-p="${i}"><span>${esc(plain(p.title))}</span>${w?`<small>${w}</small>`:''}</button></li>`).join('')}</ul><pre class="log" tabindex="0" aria-label="에러 로그"></pre></div>`:''}`;
+  const pickProblem=i=>{document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==i));$('.log').textContent=plain(bad[i][0].text)};
+  if(!live&&bad.length){document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>pickProblem(+b.dataset.p));pickProblem(0)}}}
+/** Says what will happen before anything does. */
+function planPage(s){view='plan';deploySteps(null);const d=plan.d,on=s.status=='ON',db=d.verdict.reasons.some(x=>x.startsWith('DB 구조')),caution=d.verdict.level=='CAUTION';$('#view').style.gridTemplateRows='1fr';
+ const list=x=>'<ul>'+x.filter(Boolean).map(t=>`<li>${esc(t)}</li>`).join('')+'</ul>';
+ $('#view').innerHTML=`<div class="plan"><h2>${esc(s.name)}에 배포할까요?</h2><p>${esc(d.plugin)} ${esc(d.oldVersion||'(없음)')} → ${esc(d.newVersion)}</p>
+ ${caution?'<h3>리허설에서 나온 주의</h3>'+list(d.verdict.reasons.map(plain)):''}
+ <h3>이렇게 진행합니다</h3>${list([on?'접속자에게 알리고 30초 뒤에 서버를 끕니다. 접속자가 모두 나갑니다.':'서버가 꺼져 있습니다. 확인하려고 켜고, 끝난 뒤에도 켜 둡니다. 디스코드 봇 같은 외부 연동도 실제로 연결됩니다.','지금 쓰는 JAR과 설정 폴더를 백업하고 새 JAR로 바꿉니다.','켜서 2분 동안 지켜봅니다. 꺼지거나, 플러그인이 꺼지거나, 이 플러그인에서 처음 보는 에러가 나오면 이전 버전으로 되돌립니다.','앱을 닫아도 서버컴에서 끝까지 진행합니다.'])}
+ <h3>되돌리지 못하는 것</h3>${list([db&&'이 버전은 DB 구조를 바꿉니다. 되돌려도 DB는 바뀐 채로 남습니다. DB 백업 파일은 남겨 둡니다.','DB, 월드, 다른 플러그인의 데이터는 되돌리지 못합니다.','설정 폴더에 유저 데이터도 저장하는 플러그인이면, 되돌릴 때 배포 뒤에 쌓인 데이터가 빠집니다.'])}
+ <div class="do"><button class="go" id="deploy">${caution?'확인했고 배포':'배포 시작'}</button><button class="pick" id="noplan">취소</button></div></div>`}
 /** The developer's tools belong to projects, not to a server, so they get the whole window. */
 function showArea(to){area=to;$('#dev').hidden=to!='dev';$('#side').hidden=$('main').hidden=to=='dev';document.querySelectorAll('[data-area]').forEach(b=>b.setAttribute('aria-current',b.dataset.area==to))}
-function show(id,to=tab){srv=id;tab=to;shown=null;view='';from=-1;turn++;if(id=='add'||id=='host'){chrome();return id=='add'?addPage():hostPage()}draw();panelPoll()}
+function show(id,to=tab){srv=id;tab=to;shown=null;view='';from=-1;turn++;if(to!='deploy')plan=null;if(id=='add'||id=='host'){chrome();return id=='add'?addPage():hostPage()}draw();panelPoll()}
 function live(){
  const at=state.step=='올리기'?0:names().indexOf(state.step),key='live'+state.step,boot=state.step.endsWith('버전 실행');steps(at);
  if(view!=key){view=key;lastLog='';$('#view').style.gridTemplateRows='';
@@ -131,15 +163,18 @@ function home(){
 
 const M=[['평균 MSPT','mspt',v=>v.toFixed(1)+' ms'],['TPS','tps',v=>v.toFixed(1)],['메모리','heapMb',v=>Math.round(v)+' MB'],['메인 스레드 CPU','mainThreadCpu',v=>v.toFixed(1)+'%'],['막힌 스레드','blockedThreads',v=>v+'개']];
 const plain=s=>s.replace(/§./g,'');
+function deployable(d){const no=!['PASS','CAUTION'].includes(d.verdict.level)?'':!d.sha256?'예전 기록이라 새 JAR이 보관되지 않았습니다. 배포하려면 다시 리허설하세요.':null;if(no!=null)return no&&`<p>${no}</p>`;
+ return `<div class="do"><button class="go" id="toplan">배포</button><span>리허설한 이 JAR을 ${esc(server().name)}에 올립니다</span></div>`}
+let result=null;
 async function open(id){shown=id;view='result';chrome();empty('결과를 불러오는 중','');
  let d;try{d=await(await call('/result?id='+id)).json()}catch(e){if(shown==id)empty('결과를 불러오지 못했습니다',e.message);return}
- if(shown!=id)return;
+ if(shown!=id)return;result={id,srv,d};
  const l=LEVEL[d.verdict.level],R=d.verdict.reasons,problems=(d.new||d.old).problems;steps(9,l);
  const errors=R.map(r=>{const m=/^(?:다른 곳의 )?새 에러: ([\s\S]*)$/.exec(r),p=m&&problems.find(p=>p.title==m[1]);if(!m)return{text:r,log:null};
   const t=/^\[([\w.$]+)\] ?([\s\S]*)$/.exec(plain(m[1]));return{text:(t?t[2]:plain(m[1])).replace(/^\[LRF\] /,''),source:(r.startsWith('다른')?'다른 곳, ':'')+(t?t[1].split('.').pop():''),log:p&&plain(p.text)}});
  const cell=(r,f,p)=>r&&r.metrics?p(r.metrics[f]):'없음',start=r=>r&&r.startupMillis?(r.startupMillis/1000).toFixed(1)+'초':'없음';
  $('#view').style.gridTemplateRows=R.length?'':'auto minmax(0,1fr)';
- $('#view').innerHTML=`<div class="top"><h2 class="${l[1]}">${icon(l[2])}${l[0]}: ${l[3]}</h2><p>${esc(d.plugin)} ${esc(d.oldVersion||'(없음)')} → ${esc(d.newVersion)}${R.length?`, 확인할 것 ${R.length}가지`:''}</p></div>
+ $('#view').innerHTML=`<div class="top"><h2 class="${l[1]}">${icon(l[2])}${l[0]}: ${l[3]}</h2><p>${esc(d.plugin)} ${esc(d.oldVersion||'(없음)')} → ${esc(d.newVersion)}${R.length?`, 확인할 것 ${R.length}가지`:''}</p>${deployable(d)}</div>
  ${R.length?`<div class="split"><ul class="list" aria-label="판정 이유">${errors.map((e,i)=>`<li style="padding:0"><button data-e="${i}"><span>${esc(e.text)}</span>${e.source?`<small>${esc(e.source)}</small>`:''}</button></li>`).join('')}</ul><pre class="log" tabindex="0" aria-label="서버 로그"></pre></div>`:''}
  <div class="foot"${R.length?'':' style="max-height:none"'}><div><table><tr><th scope="col">측정값</th><th scope="col">기존</th><th scope="col">새 버전</th></tr>${M.map(([n,f,p])=>`<tr><th scope="row">${n}</th><td>${cell(d.old,f,p)}</td><td>${cell(d.new,f,p)}</td></tr>`).join('')}<tr><th scope="row">시작 시간</th><td>${start(d.old)}</td><td>${start(d.new)}</td></tr></table></div><div><h3>확인하지 못한 것</h3><ul>${d.verdict.unchecked.map(u=>`<li>${esc(u)}</li>`).join('')}</ul></div></div>`;
  const pickError=i=>{document.querySelectorAll('[data-e]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.e==i));const e=errors[i];
@@ -159,12 +194,12 @@ function settingsPage(s){view='set';$('#view').style.gridTemplateRows='1fr';$('#
 function facts(){const s=server();if(!s||view!='srv')return;const on=s.status!='OFF';
  $('.facts').innerHTML=[['상태',STATUS[s.status]],on&&['켜진 시간',long(panel.now-s.startedAt)],on&&['CPU',s.cpu.toFixed(1)+'%'],on&&['메모리',`${(s.memoryMb/1024).toFixed(1)} / ${(panel.totalMemoryMb/1024).toFixed(0)} GB`]].filter(Boolean).map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
  $('#trouble').textContent=panelDown||s.problem||'';$('#line').disabled=!on;$('.say button').disabled=!on}
-function print(c){if(!c||view!='srv')return;const log=$('.log'),end=log.scrollHeight-log.scrollTop-log.clientHeight<40;if(c.reset)log.textContent='';from=c.next;if(!c.text)return;
+function print(c){if(!c||view!='srv'&&!$('.console .log'))return;const log=$('.log'),end=log.scrollHeight-log.scrollTop-log.clientHeight<40;if(c.reset)log.textContent='';from=c.next;if(!c.text)return;
  const more=document.createDocumentFragment();for(const raw of c.text.replace(/\n$/,'').split('\n')){const line=document.createElement('span'),t=raw.replace(/\x1b\[[\d;]*m/g,'').replace(/\r$/,'');line.textContent=t+'\n';if(/^\[[\d:]+ (WARN|ERROR|FATAL)\]/.test(t))line.className=/WARN\]/.test(t.slice(0,20))?'W':'E';more.append(line)}
  log.append(more);while(log.childNodes.length>3000)log.firstChild.remove();if(end||c.reset)log.scrollTop=log.scrollHeight}
 async function panelPoll(){if(!state.ssh)return;const mine=turn,at=from;try{const next=await ask({op:'state',id:srv||'',from});if(mine!=turn)return;panelDown=null;panel=next}catch(e){if(mine!=turn)return;panelDown=e.message}
  if(srv!='add'&&srv!='host'&&!server()&&!panelDown)return show(panel.servers[0]?.id||'add');
- draw();if(!panelDown&&at==from)print(panel.console)}
+ if(tab=='deploy'&&server())await loadDeploys();if(mine!=turn)return;draw();if(!panelDown&&at==from)print(panel.console)}
 async function serverOp(b){const op=b.dataset.op;if(ASK[op]&&!confirm(`${server().name}: ${ASK[op]}`))return;b.disabled=true;try{await ask({op,id:srv});if(op=='start'||op=='remove')from=-1;if(op=='remove'){srv=null;tab='console';view=''}}catch(e){alert(e.message)}b.disabled=false;turn++;await panelPoll()}
 async function addPage(){view='add';$('#view').style.gridTemplateRows='1fr';const mine=turn;
  $('#view').innerHTML=`<div class="add"><h2>관리할 서버를 추가하세요</h2><p>추가만으로는 서버가 켜지거나 바뀌지 않습니다. 추가한 뒤에는 MCSManager에서 켜지 말고 여기서 켜 주세요.</p><div id="found"><p>서버컴에서 마크 서버를 찾는 중</p></div><h3>직접 입력</h3><p id="hint" hidden>시작 명령은 앱이 짐작한 것입니다. 메모리(-Xmx)가 맞는지 확인하고 추가를 누르세요.</p><form id="manual"><label for="n">이름</label><input type="text" id="n" required maxlength="60"><label for="f">폴더</label><input type="text" id="f" required placeholder="/home/me/server"><label for="c">시작 명령</label><input type="text" id="c" required placeholder="java -Xmx4G -jar paper.jar nogui"><label for="s">종료 명령어</label><input type="text" id="s" value="stop" required><button class="go">추가</button></form></div>`;
@@ -198,6 +233,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  if(b.id=='trust')return connect($('#ssh').value,true,b);
  if(b.id=='again'){state.target=null;view='';return draw()}
  if(b.dataset.id)open(b.dataset.id);
+ if(b.id=='toplan'){plan=result;return show(srv,'deploy')}
+ if(b.id=='noplan'){plan=null;shown=null;return show(srv,'rehearsal')}
+ if(b.dataset.deploy){plan=null;shown=b.dataset.deploy;view='';return draw()}
+ if(b.id=='deploy'||b.dataset.revert){const back=b.dataset.revert;if(back&&!confirm(deploys.find(d=>d.id==back).changed?'이전 버전으로 되돌릴까요? 서버가 재시작됩니다. 배포 뒤에 바뀐 이 플러그인의 설정과 데이터는 빠집니다.':'멈춘 배포를 정리할까요? 배포 전에 켜져 있던 서버라면 다시 켭니다.'))return;
+  const what=back||plan.id;b.disabled=true;b.textContent='시작하는 중';try{await call(`/${back?'revert':'deploy'}?id=${srv}&what=${what}`,{method:'POST'})}catch(e){alert(e.message);b.disabled=false;b.textContent='다시 시도';return}
+  plan=null;view='';turn++;return panelPoll()}
  if(b.id=='pick')$('#file').click();
  if(b.id=='native')start(true);
  if(b.id=='retry'){b.disabled=true;b.textContent='연결하는 중';view='';turn++;panelPoll()}

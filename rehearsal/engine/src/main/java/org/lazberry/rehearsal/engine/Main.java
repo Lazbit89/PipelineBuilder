@@ -6,7 +6,27 @@ public final class Main {
 	private static final String USAGE = "사용법: rehearse --config rehearsal.json --plugin 새버전.jar [--quick] [--allow-native]";
 
 	public static void main(String[] args) {
-		System.exit(run(args));
+		System.exit(args.length > 0 && (args[0].equals("deploy") || args[0].equals("revert")) ? deploy(args) : run(args));
+	}
+
+	/** Started by the helper, which has checked the values. Results are in the deploy's own record. */
+	private static int deploy(String[] args) {
+		try {
+			var values = new java.util.HashMap<String, String>();
+			for (int i = 1; i + 1 < args.length; i += 2) values.put(args[i], args[i + 1]);
+			var helper = new HelperLink(Path.of(values.get("--helper")), values.get("--server"));
+			var config = Config.read(Path.of(values.get("--config")));
+			var times = new Deploy.Times(Integer.parseInt(values.getOrDefault("--notice", "30")), Integer.parseInt(values.getOrDefault("--start", "300")), Integer.parseInt(values.getOrDefault("--watch", "120")));
+			var record = args[0].equals("deploy") ? Deploy.deploy(config, helper, values.get("--rehearsal"), times)
+					: Deploy.revert(config, helper, values.get("--deploy"), times);
+			System.out.println(record.outcome + (record.message == null ? "" : " " + record.message));
+			return record.outcome == Deploy.Outcome.DONE ? 0 : 1;
+		} catch (Stop e) {
+			System.out.println("중단: " + e.getMessage());
+		} catch (Exception e) {
+			e.printStackTrace();
+		}
+		return 3;
 	}
 
 	/** 0 pass, 1 caution, 2 danger, 3 no verdict. */

@@ -10,18 +10,23 @@ import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.UUID;
 
 /** The registered servers and what can be asked of them. */
 final class Helper {
 	static final Path SERVICE = Path.of("/etc/systemd/system/mc-helper.service");
+	/** What must not come between the steps of a deploy. Those say so themselves. */
+	private static final Set<String> ALONE = Set.of("start", "stop", "restart", "kill", "autoRestart", "remove", "deploy", "revert");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
 	record View(String id, String name, String folder, String command, String stop, boolean autoRestart, GameServer.Status status,
-	            long startedAt, double cpu, long memoryMb, String problem) {}
+	            long startedAt, double cpu, long memoryMb, String problem, boolean busy) {}
 
 	/** @param boot whether the helper starts with the computer; @param now this computer's clock */
 	record State(List<View> servers, GameServer.Chunk console, boolean boot, long totalMemoryMb, long now) {}
@@ -49,10 +54,13 @@ final class Helper {
 	/** @return what the answer to the request holds */
 	synchronized Object answer(JsonObject request) throws IOException {
 		String op = text(request, "op");
+		if (ALONE.contains(op) && !request.has("deploy") && server(request).busy()) throw new IOException("배포가 진행 중입니다. 끝난 뒤에 하세요.");
 		switch (op) {
 			case "state" -> {
 				var server = servers.get(text(request, "id"));
-				return new State(servers.values().stream().map(Helper::view).toList(),
+				var views = new ArrayList<View>();
+				for (var each : servers.values()) views.add(view(each));
+				return new State(views,
 						server == null ? null : server.console(request.has("from") ? request.get("from").getAsLong() : -1), Files.exists(SERVICE), totalMemoryMb(), System.currentTimeMillis());
 			}
 			case "found" -> {
@@ -74,6 +82,9 @@ final class Helper {
 				server.entry = new GameServer.Entry(old.id(), old.name(), old.folder(), old.command(), old.stop(), request.get("on").getAsBoolean());
 				save();
 			}
+			case "deploys" -> { return deploys(server(request).entry); }
+			case "deploy", "revert" -> deploy(op, server(request), request);
+			case "free" -> server(request).checkFree();
 			case "start" -> server(request).start();
 			case "stop" -> server(request).stop(false);
 			case "restart" -> server(request).stop(true);
@@ -94,10 +105,10 @@ final class Helper {
 		return server;
 	}
 
-	private static View view(GameServer server) {
+	private static View view(GameServer server) throws IOException {
 		var entry = server.entry;
 		return new View(entry.id(), entry.name(), entry.folder(), entry.command(), entry.stop(), entry.autoRestart(), server.status(),
-				server.startedAt(), server.cpu(), server.memoryMb(), server.problem);
+				server.startedAt(), server.cpu(), server.memoryMb(), server.problem, server.busy());
 	}
 
 	private String add(JsonObject request) throws IOException {
@@ -150,6 +161,42 @@ final class Helper {
 		config.put("work", work);
 		write(file, GSON.toJson(config));
 		return new Plan(lab.relativize(file).toString(), work, plugins, false, null);
+	}
+
+	/** The newest first, as the engine recorded them. */
+	private List<JsonObject> deploys(GameServer.Entry entry) throws IOException {
+		var deploys = new ArrayList<JsonObject>();
+		String work = rehearsal(entry).work();
+		if (work == null || !Files.isDirectory(Path.of(work, "deploys"))) return deploys;
+		try (var folders = Files.newDirectoryStream(Path.of(work, "deploys"), folder -> Files.exists(folder.resolve("deploy.json")))) {
+			for (Path one : folders) deploys.add(JsonParser.parseString(Files.readString(one.resolve("deploy.json"))).getAsJsonObject());
+		}
+		deploys.sort((a, b) -> text(b, "id").compareTo(text(a, "id")));
+		return deploys;
+	}
+
+	/** Starts the engine apart from us, so the deploy ends even if the app, the connection or this helper do not last. */
+	private void deploy(String op, GameServer server, JsonObject request) throws IOException {
+		var plan = rehearsal(server.entry);
+		if (plan.config() == null) throw new IOException(plan.problem());
+		String engine = text(request, "engine"), what = text(request, "what");
+		if (!engine.matches("engine-[0-9a-f]{16}") || !what.matches("\\d{8}-\\d{6}-\\d{3}")) throw new IOException("없는 기록입니다.");
+		var command = new ArrayList<>(List.of("setsid", "bash", "-c", "umask 022; [ \"$1\" = config.json ] && [ -f env.sh ] && . ./env.sh; engine=$2; shift 2; exec java -Dstdout.encoding=UTF-8 -Dfile.encoding=UTF-8 -cp \"$engine/*\" org.lazberry.rehearsal.engine.Main \"$@\"",
+				"deploy", plan.config(), engine, op, "--config", plan.config(), "--helper", folder.toString(), "--server", server.entry.id(),
+				op.equals("deploy") ? "--rehearsal" : "--deploy", what));
+		for (String time : List.of("notice", "start", "watch"))
+			if (text(request, time).matches("\\d{1,3}")) command.addAll(List.of("--" + time, text(request, time)));
+		Path log = run(server.entry.id()).resolve("deploy.log");
+		var process = new ProcessBuilder(command).directory(folder.getParent().toFile()).redirectInput(new java.io.File("/dev/null"))
+				.redirectErrorStream(true).redirectOutput(log.toFile()).start();
+		server.hold(process.toHandle());
+		// A refusal comes within moments and leaves no record that could show it.
+		try {
+			if (process.waitFor(3, TimeUnit.SECONDS) && process.exitValue() == 3)
+				throw new IOException(Files.readString(log).strip().replaceFirst("^중단: ", ""));
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	private static Plan no(int plugins, String problem) { return new Plan(null, null, plugins, false, problem); }

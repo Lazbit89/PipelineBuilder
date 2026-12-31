@@ -23,7 +23,7 @@ public final class Rehearsal {
 		Files.createDirectories(config.workFolder());
 		try (var channel = FileChannel.open(config.workFolder().resolve(".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
 		     var lock = channel.tryLock()) {
-			if (lock == null) throw new Stop("이 작업 폴더에서 다른 리허설이 실행 중입니다.");
+			if (lock == null) throw new Stop("이 작업 폴더에서 다른 리허설이나 배포가 실행 중입니다.");
 			cleanUpAfterCrash(config.workFolder());
 			return runLocked(config, plugin, allowNatives, progress);
 		}
@@ -42,6 +42,9 @@ public final class Rehearsal {
 		Path run = Clone.createMarked(config.workFolder().resolve("run-" + stamp));
 		Path results = config.workFolder().resolve("results").resolve(stamp);
 		Files.createDirectories(results);
+		// What a deploy compares the server with, and the one file it may put there.
+		var jars = Hashes.jars(config.serverFolder().resolve("plugins"));
+		String hash = Hashes.file(file);
 		try {
 			Path guard = unpack("guard.jar", run);
 			progress.accept("연결 차단 시험");
@@ -76,6 +79,14 @@ public final class Rehearsal {
 			var json = new java.util.LinkedHashMap<String, Object>(Map.of("plugin", candidate.name(), "newVersion", candidate.version(),
 					"oldVersion", replaced == null ? "" : replaced.version(), "verdict", verdict, "old", before));
 			if (after != null) json.put("new", after);
+			if (verdict.level() == Verdict.Level.PASS || verdict.level() == Verdict.Level.CAUTION) {
+				// shortcut: these copies are never removed; clean up old results when they are given an age limit.
+				Files.copy(file, results.resolve("plugin.jar"));
+				json.put("jar", file.getFileName().toString());
+				json.put("sha256", hash);
+				json.put("plugins", jars);
+				if (replaced != null) json.put("oldJar", replaced.file().getFileName().toString());
+			}
 			Files.writeString(results.resolve("result.json"), new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(json));
 			return new Result(verdict, results);
 		} finally {

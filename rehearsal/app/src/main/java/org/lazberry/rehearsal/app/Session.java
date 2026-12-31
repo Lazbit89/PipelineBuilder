@@ -118,6 +118,16 @@ final class Session {
 
 	private static boolean isId(String id) { return id.matches("\\d{8}-\\d{6}-\\d{3}"); }
 
+	/** Has the helper put a rehearsed jar on the server, or take a deploy back. It goes on without us. @param op deploy or revert */
+	void deploy(String op, String server, String what) throws Exception {
+		var request = new JsonObject();
+		request.addProperty("op", op);
+		request.addProperty("id", server);
+		request.addProperty("what", what);
+		request.addProperty("engine", remote.install("engine", engine));
+		servers.ask(request.toString());
+	}
+
 	/** @param jar a temporary file, deleted when done; @return false when a rehearsal is already running */
 	boolean start(Path jar, String name, boolean quick, boolean allowNative) throws IOException {
 		synchronized (this) {
