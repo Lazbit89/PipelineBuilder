@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,9 +30,13 @@ final class Helper {
 	static final Path TOOLS = Path.of(java.net.URI.create(Helper.class.getProtectionDomain().getCodeSource().getLocation().toString())).resolveSibling("server-tools.jar");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
-	/** @param toolsLoaded whether the running server has the plugin that the tools need */
+	/**
+	 * @param toolsLoaded whether the running server has the plugin that the tools need
+	 * @param backup whether backups are made by themselves; @param backupJob backup, restore or null; @param lastBackup 0 for none
+	 */
 	record View(String id, String name, String folder, String command, String stop, boolean autoRestart, GameServer.Status status,
-	            long startedAt, double cpu, long memoryMb, String problem, boolean busy, boolean playerRestore, boolean toolsLoaded) {}
+	            long startedAt, double cpu, long memoryMb, String problem, boolean busy, boolean playerRestore, boolean toolsLoaded,
+	            boolean backup, int backupHours, int backupKeep, String backupJob, long backupWritten, long lastBackup, String backupProblem, String backupFolder) {}
 
 	/** @param boot whether the helper starts with the computer; @param now this computer's clock; @param making or null */
 	record State(List<View> servers, GameServer.Chunk console, boolean boot, long totalMemoryMb, long now, Making making) {}
@@ -46,6 +51,7 @@ final class Helper {
 
 	private final Path folder;
 	private final Map<String, GameServer> servers = new LinkedHashMap<>();
+	private final Map<String, Backups> backups = new HashMap<>();
 	private final Maker maker;
 	private volatile Making making;
 
@@ -63,6 +69,7 @@ final class Helper {
 		for (var server : servers.values()) {
 			try {
 				server.tick();
+				backups(server).tick();
 			} catch (IOException | RuntimeException e) {
 				e.printStackTrace(); // the others still need their turn
 			}
@@ -82,6 +89,7 @@ final class Helper {
 	private synchronized Object locked(JsonObject request) throws IOException {
 		String op = text(request, "op");
 		if (ALONE.contains(op) && !request.has("deploy") && server(request).busy()) throw new IOException("배포가 진행 중입니다. 끝난 뒤에 하세요.");
+		if (ALONE.contains(op) && backups(server(request)).restoring()) throw new IOException("백업을 되돌리는 중입니다. 끝난 뒤에 하세요.");
 		switch (op) {
 			case "state" -> {
 				var server = servers.get(text(request, "id"));
@@ -101,16 +109,34 @@ final class Helper {
 			case "remove" -> {
 				var server = server(request);
 				if (server.alive()) throw new IOException("서버를 끈 뒤에 뺄 수 있습니다.");
+				if (backups(server).job() != null) throw new IOException("백업하는 중입니다. 끝난 뒤에 뺄 수 있습니다.");
 				servers.remove(server.entry.id());
+				backups.remove(server.entry.id());
 				save();
 				return "";
 			}
 			case "autoRestart" -> {
 				var server = server(request);
-				var old = server.entry;
-				server.entry = new GameServer.Entry(old.id(), old.name(), old.folder(), old.command(), old.stop(), request.get("on").getAsBoolean());
+				server.entry = server.entry.autoRestart(request.get("on").getAsBoolean());
 				save();
 			}
+			case "backup" -> {
+				var server = server(request);
+				server.entry = request.get("on").getAsBoolean() ? server.entry.backups(Backups.HOURS, Backups.KEEP) : server.entry.backups(0, 0);
+				save();
+			}
+			case "backupPlan" -> {
+				String hours = text(request, "hours"), keep = text(request, "keep");
+				if (!hours.matches("\\d{1,3}") || !keep.matches("\\d{1,3}") || Integer.parseInt(hours) == 0 || Integer.parseInt(keep) == 0) throw new IOException("백업 간격과 개수는 1 이상이어야 합니다.");
+				var server = server(request);
+				if (server.entry.backupHours() == 0) throw new IOException("자동 백업이 꺼져 있습니다.");
+				server.entry = server.entry.backups(Integer.parseInt(hours), Integer.parseInt(keep));
+				save();
+			}
+			case "backups" -> { return backups(server(request)).list(); }
+			case "backupNow" -> backups(server(request)).now();
+			case "restoreBackup" -> backups(server(request)).restore(text(request, "what"));
+			case "deleteBackup" -> backups(server(request)).delete(text(request, "what"));
 			case "playerRestore" -> new Tools(server(request).entry.folder()).turn(request.get("on").getAsBoolean(), TOOLS);
 			case "deploys" -> { return deploys(server(request).entry); }
 			case "deploy", "revert" -> deploy(op, server(request), request);
@@ -140,11 +166,19 @@ final class Helper {
 		return server;
 	}
 
-	private static View view(GameServer server) throws IOException {
+	private Backups backups(GameServer server) throws IOException {
+		var its = backups.get(server.entry.id());
+		if (its == null) backups.put(server.entry.id(), its = new Backups(server, this));
+		return its;
+	}
+
+	private View view(GameServer server) throws IOException {
 		var entry = server.entry;
 		var tools = new Tools(entry.folder());
+		var backups = backups(server);
 		return new View(entry.id(), entry.name(), entry.folder(), entry.command(), entry.stop(), entry.autoRestart(), server.status(),
-				server.startedAt(), server.cpu(), server.memoryMb(), server.problem, server.busy(), tools.on(), server.alive() && tools.loadedBy(server.pid()));
+				server.startedAt(), server.cpu(), server.memoryMb(), server.problem, server.busy(), tools.on(), server.alive() && tools.loadedBy(server.pid()),
+				entry.backupHours() > 0, entry.backupHours(), entry.backupKeep(), backups.job(), backups.written(), backups.last(), backups.problem(), backups.folder());
 	}
 
 	static String name(JsonObject from) throws IOException {
@@ -164,7 +198,7 @@ final class Helper {
 	private String register(String name, Path folder, String command, String stop, boolean autoRestart) throws IOException {
 		String real = folder.toRealPath().toString();
 		if (servers.values().stream().anyMatch(other -> other.entry.folder().equals(real))) throw new IOException("이미 등록한 폴더입니다: " + real);
-		var entry = new GameServer.Entry(UUID.randomUUID().toString(), name, real, command, stop, autoRestart);
+		var entry = new GameServer.Entry(UUID.randomUUID().toString(), name, real, command, stop, autoRestart, 0, 0);
 		servers.put(entry.id(), new GameServer(entry, run(entry.id())));
 		save();
 		return entry.id();
@@ -189,6 +223,11 @@ final class Helper {
 					Maker.build(order, jar);
 					if (playerRestore) new Tools(order.folder().toString()).turn(true, TOOLS);
 					String id = register(order.name(), order.folder(), Maker.command(order, java), order.paper() ? "stop" : "shutdown", autoRestart);
+					if (text(request, "backup").equals("true")) {
+						var made = servers.get(id);
+						made.entry = made.entry.backups(Backups.HOURS, Backups.KEEP);
+						save();
+					}
 					making = new Making(order.name(), "완료", 100, null, id);
 				}
 			} catch (IOException | RuntimeException e) {

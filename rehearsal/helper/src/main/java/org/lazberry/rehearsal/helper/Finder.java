@@ -38,7 +38,7 @@ final class Finder {
 			Files.walkFileTree(root, EnumSet.noneOf(FileVisitOption.class), DEPTH, new SimpleFileVisitor<>() {
 				@Override
 				public FileVisitResult preVisitDirectory(Path folder, BasicFileAttributes attributes) throws IOException {
-					if (!folder.equals(root) && folder.getFileName().toString().startsWith(".") || Files.exists(folder.resolve(".rehearsal"))) return FileVisitResult.SKIP_SUBTREE;
+					if (!folder.equals(root) && folder.getFileName().toString().startsWith(".") || folder.getFileName().toString().endsWith("-backups") || Files.exists(folder.resolve(".rehearsal"))) return FileVisitResult.SKIP_SUBTREE;
 					boolean proxy = Files.exists(folder.resolve("velocity.toml"));
 					if (!proxy && !Files.exists(folder.resolve("server.properties"))) return FileVisitResult.CONTINUE;
 					String command = command(folder, proxy, memoryMb);

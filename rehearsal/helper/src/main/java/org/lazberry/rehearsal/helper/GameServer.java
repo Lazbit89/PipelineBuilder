@@ -153,7 +153,7 @@ final class GameServer {
 	void freeze(long pid) throws IOException {
 		if (status != Status.ON) throw new IOException("서버가 켜져 있지 않습니다.");
 		thawIfAbandoned();
-		if (Files.exists(run.resolve("frozen"))) throw new IOException("다른 리허설이 이 서버를 복사하고 있습니다.");
+		if (Files.exists(run.resolve("frozen"))) throw new IOException("다른 리허설이나 백업이 이 서버를 복사하고 있습니다.");
 		String holder = identity(pid);
 		if (holder.isEmpty()) throw new IOException("복사하는 프로그램을 찾지 못했습니다.");
 		// First, or a helper that ends in between would forget it.
@@ -166,6 +166,8 @@ final class GameServer {
 		if (save && alive()) send("save-on");
 		Files.deleteIfExists(run.resolve("frozen"));
 	}
+
+	boolean frozen() { return Files.exists(run.resolve("frozen")); }
 
 	/** The one that copies may have been killed. */
 	private void thawIfAbandoned() throws IOException {
@@ -182,7 +184,7 @@ final class GameServer {
 	}
 
 	/** Two servers in one folder would destroy the world, so anything that looks like one stops the start. */
-	private static void checkFree(Path folder) throws IOException {
+	static void checkUnused(Path folder) throws IOException {
 		if (!Files.isDirectory(folder)) throw new IOException("서버 폴더가 없습니다: " + folder);
 		Path real = folder.toRealPath();
 		try (DirectoryStream<Path> processes = Files.newDirectoryStream(Path.of("/proc"), "[0-9]*")) {
@@ -206,7 +208,11 @@ final class GameServer {
 				}
 			}
 		}
-		InetSocketAddress address = address(real);
+	}
+
+	private static void checkFree(Path folder) throws IOException {
+		checkUnused(folder);
+		InetSocketAddress address = address(folder);
 		if (address == null) return;
 		try (var socket = new ServerSocket()) {
 			socket.bind(address);
@@ -326,6 +332,11 @@ final class GameServer {
 		}
 	}
 
+	long consoleEnd() throws IOException { return Files.size(console); }
+
+	/** When the server last printed something, or 0. */
+	long lastOutput() { return console.toFile().lastModified(); }
+
 	/** @param from where the last chunk ended, or -1 for the end of the console */
 	Chunk console(long from) throws IOException {
 		if (!Files.exists(console)) return new Chunk("", 0, true);
@@ -376,8 +387,12 @@ final class GameServer {
 		return words;
 	}
 
-	/** @param command starts the server; @param stop typed into the console to end it */
-	record Entry(String id, String name, String folder, String command, String stop, boolean autoRestart) {}
+	/** @param command starts the server; @param stop typed into the console to end it; @param backupHours between two backups, 0 for none; @param backupKeep how many of them */
+	record Entry(String id, String name, String folder, String command, String stop, boolean autoRestart, int backupHours, int backupKeep) {
+		Entry autoRestart(boolean on) { return new Entry(id, name, folder, command, stop, on, backupHours, backupKeep); }
+
+		Entry backups(int hours, int keep) { return new Entry(id, name, folder, command, stop, autoRestart, hours, keep); }
+	}
 
 	private static final class Refused extends IOException {
 		Refused(String message) { super(message); }
