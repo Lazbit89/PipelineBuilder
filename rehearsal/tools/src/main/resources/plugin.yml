@@ -4,3 +4,7 @@ main: org.lazberry.rehearsal.tools.Tools
 api-version: '1.20'
 description: The optional tools of the server app. They are switched on and off there.
 softdepend: [Vault, HuskSync]
+permissions:
+  servertools.restore:
+    description: 플레이어 기록을 보고 되돌립니다. (/복구)
+    default: op

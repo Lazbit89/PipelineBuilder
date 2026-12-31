@@ -111,12 +111,7 @@ final class Helper {
 				server.entry = new GameServer.Entry(old.id(), old.name(), old.folder(), old.command(), old.stop(), request.get("on").getAsBoolean());
 				save();
 			}
-			case "playerRestore" -> new Players(server(request).entry.folder()).turn(request.get("on").getAsBoolean(), TOOLS);
-			case "players" -> { return new Players(server(request).entry.folder()).players(); }
-			case "saves" -> { return new Players(server(request).entry.folder()).saves(text(request, "uuid")); }
-			case "save" -> { return new Players(server(request).entry.folder()).save(text(request, "uuid"), text(request, "save")); }
-			case "restore" -> new Players(server(request).entry.folder()).restore(text(request, "uuid"), text(request, "save"), text(request, "part"));
-			case "cancelRestore" -> new Players(server(request).entry.folder()).cancel(text(request, "uuid"));
+			case "playerRestore" -> new Tools(server(request).entry.folder()).turn(request.get("on").getAsBoolean(), TOOLS);
 			case "deploys" -> { return deploys(server(request).entry); }
 			case "deploy", "revert" -> deploy(op, server(request), request);
 			case "free" -> server(request).checkFree();
@@ -147,9 +142,9 @@ final class Helper {
 
 	private static View view(GameServer server) throws IOException {
 		var entry = server.entry;
-		var players = new Players(entry.folder());
+		var tools = new Tools(entry.folder());
 		return new View(entry.id(), entry.name(), entry.folder(), entry.command(), entry.stop(), entry.autoRestart(), server.status(),
-				server.startedAt(), server.cpu(), server.memoryMb(), server.problem, server.busy(), players.on(), server.alive() && players.loadedBy(server.pid()));
+				server.startedAt(), server.cpu(), server.memoryMb(), server.problem, server.busy(), tools.on(), server.alive() && tools.loadedBy(server.pid()));
 	}
 
 	static String name(JsonObject from) throws IOException {
@@ -192,7 +187,7 @@ final class Helper {
 				String java = maker.fetch(order, jar, percent -> making = new Making(order.name(), "서버 파일 받기", percent, null, null));
 				synchronized (this) {
 					Maker.build(order, jar);
-					if (playerRestore) new Players(order.folder().toString()).turn(true, TOOLS);
+					if (playerRestore) new Tools(order.folder().toString()).turn(true, TOOLS);
 					String id = register(order.name(), order.folder(), Maker.command(order, java), order.paper() ? "stop" : "shutdown", autoRestart);
 					making = new Making(order.name(), "완료", 100, null, id);
 				}

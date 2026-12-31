@@ -1,0 +1,60 @@
+package org.lazberry.rehearsal.helper;
+
+import com.google.gson.JsonParser;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.regex.Pattern;
+
+/** The plugin with the optional tools, in one server. Here they are switched; what they do with players happens in the game. */
+final class Tools {
+	/** They put their own copy of the inventory over a restored one. HuskSync is handled by the plugin. */
+	private static final Pattern SYNC = Pattern.compile("(?i).*(PlayerDataBridge|InvSync|InventoryBridge|InventorySync|PlayerDataSync|PlayerSync).*\\.jar");
+
+	private final Path plugins, data;
+
+	Tools(String server) {
+		plugins = Path.of(server, "plugins");
+		data = plugins.resolve("ServerTools");
+	}
+
+	boolean on() throws IOException {
+		Path file = data.resolve("config.json");
+		return Files.exists(file) && Helper.text(JsonParser.parseString(Files.readString(file)).getAsJsonObject(), "playerRestore").equals("true");
+	}
+
+	/** Whether that running server has loaded the plugin. */
+	boolean loadedBy(long pid) throws IOException {
+		Path file = data.resolve("running");
+		return Files.exists(file) && Files.readString(file).equals(Long.toString(pid));
+	}
+
+	void turn(boolean on, Path jar) throws IOException {
+		if (on) {
+			if (!Files.exists(plugins.resolveSibling("server.properties"))) throw new IOException("플레이어 복구는 Paper 서버에서만 쓸 수 있습니다.");
+			Files.createDirectories(data);
+			try (var jars = Files.newDirectoryStream(plugins, "*.jar")) {
+				for (Path other : jars)
+					if (SYNC.matcher(other.getFileName().toString()).matches())
+						throw new IOException("인벤토리를 동기화하는 플러그인과 함께 쓸 수 없습니다: " + other.getFileName() + "\nHuskSync만 지원합니다.");
+			}
+			install(jar);
+		} else if (!Files.exists(data)) return;
+		Helper.write(data.resolve("config.json"), "{\"playerRestore\":" + on + "}");
+	}
+
+	/** Brings the plugin of a server that uses it to this version. A running server keeps the file it has opened. */
+	void update(Path jar) throws IOException {
+		if (on()) install(jar);
+	}
+
+	private void install(Path jar) throws IOException {
+		Path installed = plugins.resolve("ServerTools.jar");
+		if (Files.exists(installed) && Files.mismatch(jar, installed) == -1) return;
+		Path next = plugins.resolve("ServerTools.jar.new");
+		Files.copy(jar, next, StandardCopyOption.REPLACE_EXISTING);
+		Files.move(next, installed, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+	}
+}
