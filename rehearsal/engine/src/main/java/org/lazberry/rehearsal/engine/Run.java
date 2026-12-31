@@ -39,7 +39,7 @@ record Run(String failure, long startupMillis, Metrics metrics, List<ConsoleLog.
 			var builder = new ProcessBuilder(command).directory(server.toFile()).redirectErrorStream(true).redirectOutput(console.toFile());
 			if (config.mysql() != null) builder.environment().remove(config.mysql().passwordEnv());
 			if (config.redis() != null && config.redis().passwordEnv() != null) builder.environment().remove(config.redis().passwordEnv());
-			try (Child child = new Child(builder, pidFile)) {
+			try (var awake = new Awake(); Child child = new Child(builder, pidFile)) {
 				Process process = child.process;
 				String failure = null;
 				if (!await(process, out.resolve("ready.json"), config.startup()))
