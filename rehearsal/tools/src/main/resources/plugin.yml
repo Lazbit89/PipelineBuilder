@@ -1,0 +1,6 @@
+name: ServerTools
+version: '1'
+main: org.lazberry.rehearsal.tools.Tools
+api-version: '1.20'
+description: The optional tools of the server app. They are switched on and off there.
+softdepend: [Vault, HuskSync]

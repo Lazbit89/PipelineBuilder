@@ -122,7 +122,7 @@ LRF 템플릿을 내놓기 전에 LRF 쪽에서 부팅 실패 처리, README 예
 
 | 경로 | 내용 |
 |---|---|
-| `rehearsal/` | 리허설 엔진 (Java 21). `guard`는 연결 차단, `probe`는 측정, `engine`은 복제·실행·판정, `helper`는 서버컴에서 서버를 켜고 끄는 도우미, `app`은 창과 SSH 연결. `./gradlew test`로 확인 |
+| `rehearsal/` | 리허설 엔진 (Java 21). `guard`는 연결 차단, `probe`는 측정, `engine`은 복제·실행·판정, `helper`는 서버컴에서 서버를 켜고 끄는 도우미, `tools`는 서버에 들어가는 관리 도구 플러그인, `app`은 창과 SSH 연결. `./gradlew test`로 확인 |
 | `design/` | 화면 시안 |
 | `pipeline idea/` | 처음 아이디어와 스케치 |
 | `BuildDiary/` | 예전 버전 화면 |

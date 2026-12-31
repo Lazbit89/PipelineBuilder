@@ -73,6 +73,9 @@ final class GameServer {
 
 	long startedAt() { return startedAt; }
 
+	/** Only while it is alive. */
+	long pid() { return process.pid(); }
+
 	boolean alive() { return process != null && process.isAlive(); }
 
 	/** Percent of the whole computer. */
@@ -99,6 +102,7 @@ final class GameServer {
 	private void launch() throws IOException {
 		Path folder = Path.of(entry.folder());
 		checkFree(folder);
+		new Players(entry.folder()).update(Helper.TOOLS);
 		if (Files.exists(console)) Files.move(console, run.resolve("console-previous.log"), StandardCopyOption.REPLACE_EXISTING);
 		Files.createFile(console);
 		Files.deleteIfExists(run.resolve("ready"));

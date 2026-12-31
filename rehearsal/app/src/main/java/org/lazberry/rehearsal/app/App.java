@@ -18,7 +18,7 @@ public final class App {
 		try {
 			Path file = home.resolve("server.json");
 			var remote = new Remote(Settings.read(file));
-			var servers = new Servers(remote, jars("helper.jar", "gson-*.jar"));
+			var servers = new Servers(remote, jars("helper.jar", "{gson-*,server-tools}.jar"));
 			var session = new Session(remote, servers, jars("engine.jar", "{gson,snakeyaml}-*.jar"), file);
 			var window = new AtomicReference<Process>();
 			// Edge stays in the background after its window closes, so the page says when it goes.

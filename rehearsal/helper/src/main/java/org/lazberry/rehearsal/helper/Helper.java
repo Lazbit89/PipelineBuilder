@@ -24,11 +24,14 @@ import java.util.UUID;
 final class Helper {
 	static final Path SERVICE = Path.of("/etc/systemd/system/mc-helper.service");
 	/** What must not come between the steps of a deploy. Those say so themselves. */
-	private static final Set<String> ALONE = Set.of("start", "stop", "restart", "kill", "autoRestart", "remove", "deploy", "revert");
+	private static final Set<String> ALONE = Set.of("start", "stop", "restart", "kill", "autoRestart", "playerRestore", "remove", "deploy", "revert");
+	/** The plugin that goes into the servers lies next to our own jar. */
+	static final Path TOOLS = Path.of(java.net.URI.create(Helper.class.getProtectionDomain().getCodeSource().getLocation().toString())).resolveSibling("server-tools.jar");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
+	/** @param toolsLoaded whether the running server has the plugin that the tools need */
 	record View(String id, String name, String folder, String command, String stop, boolean autoRestart, GameServer.Status status,
-	            long startedAt, double cpu, long memoryMb, String problem, boolean busy) {}
+	            long startedAt, double cpu, long memoryMb, String problem, boolean busy, boolean playerRestore, boolean toolsLoaded) {}
 
 	/** @param boot whether the helper starts with the computer; @param now this computer's clock; @param making or null */
 	record State(List<View> servers, GameServer.Chunk console, boolean boot, long totalMemoryMb, long now, Making making) {}
@@ -108,6 +111,12 @@ final class Helper {
 				server.entry = new GameServer.Entry(old.id(), old.name(), old.folder(), old.command(), old.stop(), request.get("on").getAsBoolean());
 				save();
 			}
+			case "playerRestore" -> new Players(server(request).entry.folder()).turn(request.get("on").getAsBoolean(), TOOLS);
+			case "players" -> { return new Players(server(request).entry.folder()).players(); }
+			case "saves" -> { return new Players(server(request).entry.folder()).saves(text(request, "uuid")); }
+			case "save" -> { return new Players(server(request).entry.folder()).save(text(request, "uuid"), text(request, "save")); }
+			case "restore" -> new Players(server(request).entry.folder()).restore(text(request, "uuid"), text(request, "save"), text(request, "part"));
+			case "cancelRestore" -> new Players(server(request).entry.folder()).cancel(text(request, "uuid"));
 			case "deploys" -> { return deploys(server(request).entry); }
 			case "deploy", "revert" -> deploy(op, server(request), request);
 			case "free" -> server(request).checkFree();
@@ -138,8 +147,9 @@ final class Helper {
 
 	private static View view(GameServer server) throws IOException {
 		var entry = server.entry;
+		var players = new Players(entry.folder());
 		return new View(entry.id(), entry.name(), entry.folder(), entry.command(), entry.stop(), entry.autoRestart(), server.status(),
-				server.startedAt(), server.cpu(), server.memoryMb(), server.problem, server.busy());
+				server.startedAt(), server.cpu(), server.memoryMb(), server.problem, server.busy(), players.on(), server.alive() && players.loadedBy(server.pid()));
 	}
 
 	static String name(JsonObject from) throws IOException {
@@ -169,7 +179,7 @@ final class Helper {
 	private void create(JsonObject request) throws IOException {
 		if (making != null && making.problem == null && making.id == null) throw new IOException("다른 서버를 만드는 중입니다. 끝난 뒤에 만드세요.");
 		var order = Maker.Order.read(request, totalMemoryMb());
-		boolean autoRestart = text(request, "autoRestart").equals("true");
+		boolean autoRestart = text(request, "autoRestart").equals("true"), playerRestore = order.paper() && text(request, "playerRestore").equals("true");
 		for (var other : servers.values()) {
 			if (order.folder().startsWith(other.entry.folder())) throw new IOException("다른 서버의 폴더 안입니다: " + other.entry.name());
 			var address = GameServer.address(Path.of(other.entry.folder()));
@@ -182,6 +192,7 @@ final class Helper {
 				String java = maker.fetch(order, jar, percent -> making = new Making(order.name(), "서버 파일 받기", percent, null, null));
 				synchronized (this) {
 					Maker.build(order, jar);
+					if (playerRestore) new Players(order.folder().toString()).turn(true, TOOLS);
 					String id = register(order.name(), order.folder(), Maker.command(order, java), order.paper() ? "stop" : "shutdown", autoRestart);
 					making = new Making(order.name(), "완료", 100, null, id);
 				}
