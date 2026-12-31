@@ -3,7 +3,7 @@ package org.lazberry.rehearsal.engine;
 import java.nio.file.Path;
 
 public final class Main {
-	private static final String USAGE = "사용법: rehearse --config rehearsal.json --plugin 새버전.jar [--quick] [--allow-native]";
+	private static final String USAGE = "사용법: rehearse --config rehearsal.json --plugin 새버전.jar [--quick] [--allow-native] [--helper 도우미폴더 --server 서버ID]";
 
 	public static void main(String[] args) {
 		System.exit(args.length > 0 && (args[0].equals("deploy") || args[0].equals("revert")) ? deploy(args) : run(args));
@@ -31,7 +31,8 @@ public final class Main {
 
 	/** 0 pass, 1 caution, 2 danger, 3 no verdict. */
 	static int run(String[] args) {
-		Path config = null, plugin = null;
+		Path config = null, plugin = null, helper = null;
+		String server = null;
 		boolean allowNatives = false, quick = false;
 		for (int i = 0; i < args.length; i++) {
 			switch (args[i]) {
@@ -39,6 +40,8 @@ public final class Main {
 				case "--quick" -> quick = true;
 				case "--config" -> config = i + 1 < args.length ? Path.of(args[++i]) : null;
 				case "--plugin" -> plugin = i + 1 < args.length ? Path.of(args[++i]) : null;
+				case "--helper" -> helper = i + 1 < args.length ? Path.of(args[++i]) : null;
+				case "--server" -> server = i + 1 < args.length ? args[++i] : null;
 				default -> {
 					System.err.println("알 수 없는 옵션: " + args[i] + "\n" + USAGE);
 					return 3;
@@ -50,7 +53,8 @@ public final class Main {
 			return 3;
 		}
 		try {
-			var result = Rehearsal.run(quick ? Config.read(config).quick() : Config.read(config), plugin, allowNatives, step -> System.out.println("· " + step));
+			var result = Rehearsal.run(quick ? Config.read(config).quick() : Config.read(config), plugin, allowNatives,
+					helper == null || server == null ? null : new HelperLink(helper.toAbsolutePath(), server), step -> System.out.println("· " + step));
 			Verdict verdict = result.verdict();
 			System.out.println("\n판정: " + verdict.level().label);
 			verdict.reasons().forEach(reason -> System.out.println("  - " + reason));

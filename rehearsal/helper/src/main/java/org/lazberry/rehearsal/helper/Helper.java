@@ -85,6 +85,11 @@ final class Helper {
 			case "deploys" -> { return deploys(server(request).entry); }
 			case "deploy", "revert" -> deploy(op, server(request), request);
 			case "free" -> server(request).checkFree();
+			case "freeze" -> {
+				if (!text(request, "line").matches("\\d{1,9}")) throw new IOException("모르는 요청입니다: " + op);
+				server(request).freeze(Long.parseLong(text(request, "line")));
+			}
+			case "thaw" -> server(request).thaw(!text(request, "line").equals("keep"));
 			case "start" -> server(request).start();
 			case "stop" -> server(request).stop(false);
 			case "restart" -> server(request).stop(true);

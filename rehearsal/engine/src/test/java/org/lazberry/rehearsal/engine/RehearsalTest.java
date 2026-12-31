@@ -40,7 +40,7 @@ class RehearsalTest {
 		var before = hashes(server);
 		Path next = jar(folder.resolve("Fixture-2.jar"), mode, "2", depend);
 
-		var result = Rehearsal.run(config(server), next, false, step -> {});
+		var result = Rehearsal.run(config(server), next, false, null, step -> {});
 
 		System.out.println(mode + " " + depend + " -> " + result.verdict());
 		assertEquals(expected, result.verdict().level(), result.verdict().toString());
@@ -65,7 +65,7 @@ class RehearsalTest {
 		var process = new ProcessBuilder(java(), holder.toString(), lock.toString()).start();
 		try {
 			assertEquals("held", process.inputReader().readLine());
-			var stop = assertThrows(Stop.class, () -> Rehearsal.run(config(server), jar(folder.resolve("n.jar"), "fine", "2", ""), false, step -> {}));
+			var stop = assertThrows(Stop.class, () -> Rehearsal.run(config(server), jar(folder.resolve("n.jar"), "fine", "2", ""), false, null, step -> {}));
 			assertTrue(stop.getMessage().contains("켜져 있습니다"), stop.getMessage());
 		} finally {
 			process.destroyForcibly().waitFor();

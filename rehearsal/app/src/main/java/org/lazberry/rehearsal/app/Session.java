@@ -179,11 +179,11 @@ final class Session {
 		int code = remote.run("""
 				umask 077
 				[ %s = config.json ] && [ -f env.sh ] && . ./env.sh
-				java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%s/*" org.lazberry.rehearsal.engine.Main --config %s --plugin %s/%s %s </dev/null 2>&1 &
+				java -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%s/*" org.lazberry.rehearsal.engine.Main --config %s --plugin %s/%s --helper helper --server %s %s </dev/null 2>&1 &
 				echo "pid $!"
 				wait $!; code=$?
 				rm -rf %s
-				exit $code""".formatted(quote(used.config), lib, quote(used.config), upload, safe(name), (quick ? "--quick " : "") + (allowNative ? "--allow-native" : ""), upload), this::line);
+				exit $code""".formatted(quote(used.config), lib, quote(used.config), upload, safe(name), quote(runs), (quick ? "--quick " : "") + (allowNative ? "--allow-native" : ""), upload), this::line);
 		if (code == 255) return "서버컴과 연결이 끊겼습니다. 리허설은 서버컴에서 계속되고, 끝나면 최근 리허설에 나타납니다.";
 		return "리허설이 결과 없이 끝났습니다 (" + code + ").";
 	}

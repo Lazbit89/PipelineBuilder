@@ -102,6 +102,7 @@ final class GameServer {
 		if (Files.exists(console)) Files.move(console, run.resolve("console-previous.log"), StandardCopyOption.REPLACE_EXISTING);
 		Files.createFile(console);
 		Files.deleteIfExists(run.resolve("ready"));
+		Files.deleteIfExists(run.resolve("frozen"));
 		Files.deleteIfExists(pipe);
 		makePipe();
 
@@ -143,6 +144,32 @@ final class GameServer {
 
 	/** Until that process ends. */
 	void hold(ProcessHandle deploy) throws IOException { write("hold", deploy.pid() + " " + identity(deploy.pid())); }
+
+	/** Stops the saving of worlds until that process asks for it again, or ends. */
+	void freeze(long pid) throws IOException {
+		if (status != Status.ON) throw new IOException("서버가 켜져 있지 않습니다.");
+		thawIfAbandoned();
+		if (Files.exists(run.resolve("frozen"))) throw new IOException("다른 리허설이 이 서버를 복사하고 있습니다.");
+		String holder = identity(pid);
+		if (holder.isEmpty()) throw new IOException("복사하는 프로그램을 찾지 못했습니다.");
+		// First, or a helper that ends in between would forget it.
+		write("frozen", pid + " " + holder);
+		send("save-off");
+	}
+
+	/** @param save false when somebody else had turned it off */
+	void thaw(boolean save) throws IOException {
+		if (save && alive()) send("save-on");
+		Files.deleteIfExists(run.resolve("frozen"));
+	}
+
+	/** The one that copies may have been killed. */
+	private void thawIfAbandoned() throws IOException {
+		Path file = run.resolve("frozen");
+		if (!Files.exists(file)) return;
+		String[] parts = Files.readString(file).split(" ");
+		if (!parts[1].equals(identity(Long.parseLong(parts[0])))) thaw(true);
+	}
 
 	/** Throws when a program is using the folder, the world or the port. */
 	void checkFree() throws IOException {
@@ -236,6 +263,7 @@ final class GameServer {
 			return;
 		}
 		scan();
+		thawIfAbandoned();
 		if (Files.size(console) > LOG_LIMIT) {
 			// shortcut: lines written between the two steps are lost here; the server's own logs folder has them all.
 			Files.copy(console, run.resolve("console-previous.log"), StandardCopyOption.REPLACE_EXISTING);

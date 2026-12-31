@@ -6,6 +6,8 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -43,11 +45,24 @@ final class Clone {
 
 			@Override
 			public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-				if (!file.endsWith("session.lock"))
+				if (file.endsWith("session.lock")) return FileVisitResult.CONTINUE;
+				try {
 					Files.copy(file, to.resolve(from.relativize(file)), StandardCopyOption.COPY_ATTRIBUTES);
+				} catch (NoSuchFileException e) {
+					return visitFileFailed(file, e);
+				}
 				return FileVisitResult.CONTINUE;
 			}
+
+			@Override
+			public FileVisitResult visitFileFailed(Path file, IOException error) throws IOException { return gone(file, error); }
 		});
+	}
+
+	/** A running server removes files of its own while they are read. */
+	static FileVisitResult gone(Path file, IOException error) throws IOException {
+		if (error instanceof NoSuchFileException && Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return FileVisitResult.CONTINUE;
+		throw error;
 	}
 
 	static void delete(Path folder) throws IOException {
