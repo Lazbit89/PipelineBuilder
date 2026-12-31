@@ -1,5 +1,6 @@
 package org.lazberry.rehearsal.app;
 
+import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParser;
 
@@ -8,18 +9,23 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 
-/** The computers the user has connected, which of them is in use, and the language of the app. Kept in one file. */
+/** The computers the user has connected, which of them is in use, the language, and the warnings the user has muted. Kept in one file. */
 final class Computers {
-	/** The file. @param current the address of the one in use, or null */
-	private record Saved(String language, String current, List<Settings> computers) {}
+	/** The file. @param current the address of the one in use, or null; @param muted for each server, what the console no longer warns about */
+	private record Saved(String language, String current, List<Settings> computers, Map<String, Set<String>> muted) {}
 
 	static final List<String> LANGUAGES = List.of("en", "ko");
 
 	private final Path file;
 	private String language = "en", current;
 	private List<Settings> all = List.of();
+	private final Map<String, Set<String>> muted = new TreeMap<>();
 
 	Computers(Path file) throws IOException {
 		this.file = file;
@@ -36,6 +42,7 @@ final class Computers {
 			if (LANGUAGES.contains(saved.language)) language = saved.language;
 			if (saved.computers != null) all = List.copyOf(saved.computers);
 			current = saved.current;
+			if (saved.muted != null) saved.muted.forEach((server, keys) -> muted.put(server, new LinkedHashSet<>(keys)));
 		} catch (RuntimeException e) {
 			throw new IOException("Could not read the settings file: " + file + "\n" + e.getMessage(), e);
 		}
@@ -69,6 +76,17 @@ final class Computers {
 		save(language, ssh.equals(current) ? null : current, all.stream().filter(one -> !one.ssh().equals(ssh)).toList());
 	}
 
+	synchronized String muted() { return new Gson().toJson(muted); }
+
+	/** @param key names the kind of message, as the page makes it */
+	synchronized void mute(String server, String key, boolean on) throws IOException {
+		if (!server.matches("[\\w-]{1,60}") || key.isBlank() || key.length() > 1000) throw new IOException("There is no such request.");
+		var keys = muted.computeIfAbsent(server, none -> new LinkedHashSet<>());
+		if (on ? !keys.add(key) : !keys.remove(key)) return;
+		if (keys.isEmpty()) muted.remove(server);
+		save(language, current, all);
+	}
+
 	private List<Settings> with(Settings computer) {
 		var next = new ArrayList<>(all);
 		next.replaceAll(one -> one.ssh().equals(computer.ssh()) ? computer : one);
@@ -79,7 +97,7 @@ final class Computers {
 	private void save(String language, String current, List<Settings> all) throws IOException {
 		Files.createDirectories(file.toAbsolutePath().getParent());
 		Path part = file.resolveSibling(file.getFileName() + ".part");
-		Files.writeString(part, new GsonBuilder().setPrettyPrinting().create().toJson(new Saved(language, current, all)));
+		Files.writeString(part, new GsonBuilder().setPrettyPrinting().create().toJson(new Saved(language, current, all, muted)));
 		Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
 		this.language = language;
 		this.current = current;

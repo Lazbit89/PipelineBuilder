@@ -33,7 +33,7 @@ final class GameServer {
 
 	record Chunk(String text, long next, boolean reset) {}
 
-	private static final int CHUNK = 64 << 10;
+	private static final int CHUNK = 512 << 10;
 	private static final long LOG_LIMIT = 20 << 20;
 	private static final int MAX_DEATHS = 3;
 	private static final long DEATHS_WITHIN = 10 * 60_000;

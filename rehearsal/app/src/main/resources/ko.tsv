@@ -569,3 +569,15 @@ Not connected	연결되지 않음
 Plugin Rehearsal	배포 리허설
 {#} s	{#}초
 Backups	백업
+Show	보기
+Everything	전체
+Problems	문제
+Commands	명령어
+Search	검색
+Search the log	로그 검색
+No warnings or errors.	경고나 에러가 없습니다.
+Muted: {#}	다시 경고하지 않음: {#}
+Warn again	다시 경고하기
+Don't warn again	다시 경고하지 않기
+{#} more lines	{#}줄 더 보기
+until {}	{}까지

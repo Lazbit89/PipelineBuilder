@@ -84,7 +84,11 @@ class AppTest {
 		computers.rename("me@host:2222", "First");
 		computers.speak("ko");
 		assertThrows(Exception.class, () -> computers.speak("xx"));
+		computers.mute("ef81-1", "ERROR Shop: 잔액이 부족합니다.", true);
+		computers.mute("ef81-1", "WARN Shop: x", true);
+		computers.mute("ef81-1", "WARN Shop: x", false);
 		var again = new Computers(file);
+		assertEquals("{\"ef81-1\":[\"ERROR Shop: 잔액이 부족합니다.\"]}", again.muted());
 		assertEquals(List.of("First", "Second"), again.all().stream().map(Settings::name).toList());
 		assertEquals("lab", again.find("me@host:2222").folder());
 		assertEquals("me@other", again.current().ssh());
