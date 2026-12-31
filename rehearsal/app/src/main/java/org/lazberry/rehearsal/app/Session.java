@@ -6,10 +6,8 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -18,14 +16,13 @@ import java.util.regex.Pattern;
 final class Session {
 	record Past(String id, String level, String version) {}
 
-	/** What the page draws. @param stopped why there is no verdict, or null; @param needsNative the user may agree and go on */
+	/** What the page draws. @param stopped why there is no verdict, or null; @param needsNative the user may agree and go on; @param setup the command that makes the helper start with the server's computer */
 	record State(String name, String server, int plugins, boolean databases, String problem, List<Past> history,
-	             boolean running, String file, String step, long startedAt, List<String> enabled, List<String> log, String stopped, boolean needsNative, String result) {}
+	             boolean running, String file, String step, long startedAt, List<String> enabled, List<String> log, String stopped, boolean needsNative, String result, String setup) {}
 
 	private static final int LOG_LINES = 400;
 	private static final Pattern ENABLING = Pattern.compile("^\\[[\\d:]+ INFO]: \\[[^\\]]+] Enabling (.+) v\\S+");
 
-	private final Settings settings;
 	private final Remote remote;
 	private final List<Path> engine;
 
@@ -42,15 +39,14 @@ final class Session {
 	private Process tail;
 
 	/** @param engine the engine's jars, engine.jar first */
-	Session(Settings settings, List<Path> engine) {
-		this.settings = settings;
-		this.remote = new Remote(settings);
+	Session(Remote remote, List<Path> engine) {
+		this.remote = remote;
 		this.engine = engine;
 	}
 
 	synchronized State state() {
-		return new State(settings.name(), server, plugins, databases, problem, history,
-				running, file, step, startedAt, List.copyOf(enabled), List.copyOf(log), stopped, needsNative, result);
+		return new State(remote.name(), server, plugins, databases, problem, history,
+				running, file, step, startedAt, List.copyOf(enabled), List.copyOf(log), stopped, needsNative, result, remote.setup());
 	}
 
 	void refresh() {
@@ -124,14 +120,7 @@ final class Session {
 	}
 
 	private String rehearse(Path jar, String name, boolean allowNative) throws Exception {
-		// Named after its contents, so a rehearsal that is still running keeps the jars it started with.
-		// shortcut: old engines stay on the server, a few MB each; clean up when versions are released.
-		String lib = "engine-" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(engine.getFirst()))).substring(0, 16);
-		if (remote.run("test -f " + lib + "/ready", line -> {}) != 0) {
-			remote.output("umask 077; mkdir -p " + lib);
-			for (Path file : engine) remote.upload(file, lib + "/" + file.getFileName());
-			remote.output("touch " + lib + "/ready");
-		}
+		String lib = remote.install("engine", engine);
 		// Two uploads of the same name must not meet.
 		String upload = "uploads/" + UUID.randomUUID();
 		remote.output("umask 077; mkdir -p " + upload);

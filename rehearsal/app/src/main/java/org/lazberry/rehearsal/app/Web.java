@@ -19,14 +19,16 @@ import java.util.concurrent.Executors;
 /** Serves the page to this computer only. Requests need a token, so other web pages cannot start anything. */
 final class Web {
 	private final Session session;
+	private final Servers servers;
 	private final HttpServer server;
 	private final Runnable closed;
 	private volatile long lastSeen;
 	private final String token = HexFormat.of().formatHex(new SecureRandom().generateSeed(24));
 
 	/** @param closed called when the window is gone */
-	Web(Session session, Runnable closed) throws IOException {
+	Web(Session session, Servers servers, Runnable closed) throws IOException {
 		this.session = session;
+		this.servers = servers;
 		this.closed = closed;
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
@@ -74,6 +76,10 @@ final class Web {
 				send(exchange, 200, "application/json", new Gson().toJson(session.state()));
 			}
 			case "GET /result" -> send(exchange, 200, "application/json", session.result(query(exchange, "id")));
+			case "POST /servers" -> {
+				byte[] request = exchange.getRequestBody().readNBytes(100_000);
+				send(exchange, 200, "application/json", servers.ask(new String(request, StandardCharsets.UTF_8)));
+			}
 			case "POST /refresh" -> {
 				session.refresh();
 				send(exchange, 200, "text/plain", "");

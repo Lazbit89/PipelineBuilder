@@ -7,6 +7,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -15,6 +17,31 @@ final class Remote {
 	private final Settings settings;
 
 	Remote(Settings settings) { this.settings = settings; }
+
+	String name() { return settings.name(); }
+
+	/** For the user to run: it needs their password on the server's computer. */
+	String setup() {
+		return "ssh -t " + settings.ssh() + " \"sudo cp " + settings.folder() + "/helper/mc-helper.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now mc-helper\"";
+	}
+
+	/**
+	 * Copies a program over, unless it is there. The folder is named after the first jar, so what is still running keeps its own.
+	 * @return the folder
+	 */
+	synchronized String install(String name, List<Path> jars) throws Exception {
+		// shortcut: old versions stay on the server, a few MB each; clean up when versions are released.
+		String folder = name + "-" + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jars.getFirst()))).substring(0, 16);
+		if (run("test -f " + folder + "/ready", line -> {}) != 0) {
+			output("umask 077; mkdir -p " + folder);
+			for (Path jar : jars) upload(jar, folder + "/" + jar.getFileName());
+			output("touch " + folder + "/ready");
+		}
+		return folder;
+	}
+
+	/** Runs a command that reads what we write to it. */
+	Process talk(String command) throws IOException { return ssh("cd " + settings.folder() + " && " + command); }
 
 	/** Runs a bash script in the rehearsal folder. */
 	Process start(String script) throws IOException {

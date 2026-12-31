@@ -1,3 +1,3 @@
 rootProject.name = "rehearsal"
 
-include("guard", "probe", "engine", "app")
+include("guard", "probe", "engine", "helper", "app")

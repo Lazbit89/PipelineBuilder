@@ -15,7 +15,9 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AppTest {
-	private static Session session() { return new Session(new Settings("main", "nobody@localhost", "lab"), List.of()); }
+	private static final Remote REMOTE = new Remote(new Settings("main", "nobody@localhost", "lab"));
+
+	private static Session session() { return new Session(REMOTE, List.of()); }
 
 	@Test
 	void followsTheEngine() {
@@ -64,7 +66,7 @@ class AppTest {
 
 	@Test
 	void onlyTheWindowGetsIn() throws Exception {
-		var web = new Web(session(), () -> {});
+		var web = new Web(session(), new Servers(REMOTE, List.of()), () -> {});
 		try (var client = HttpClient.newHttpClient()) {
 			String[] address = web.address().split("#");
 			var request = HttpRequest.newBuilder(URI.create(address[0] + "state"));
