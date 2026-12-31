@@ -7,10 +7,12 @@ import com.google.gson.JsonParser;
 
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,14 +30,27 @@ final class Helper {
 	record View(String id, String name, String folder, String command, String stop, boolean autoRestart, GameServer.Status status,
 	            long startedAt, double cpu, long memoryMb, String problem, boolean busy) {}
 
-	/** @param boot whether the helper starts with the computer; @param now this computer's clock */
-	record State(List<View> servers, GameServer.Chunk console, boolean boot, long totalMemoryMb, long now) {}
+	/** @param boot whether the helper starts with the computer; @param now this computer's clock; @param making or null */
+	record State(List<View> servers, GameServer.Chunk console, boolean boot, long totalMemoryMb, long now, Making making) {}
+
+	/** The server being made, or the last one. @param problem why it was not made, or null; @param id once it is there */
+	record Making(String name, String step, int percent, String problem, String id) {}
+
+	/** What the page for a new server starts with. @param stable the newest Paper version that is not a trial one, or null */
+	record Options(Map<String, List<String>> versions, String stable, int port, String home) {}
+
+	record Folders(String path, String parent, List<String> folders) {}
 
 	private final Path folder;
 	private final Map<String, GameServer> servers = new LinkedHashMap<>();
+	private final Maker maker;
+	private volatile Making making;
 
-	Helper(Path folder) throws IOException {
+	Helper(Path folder) throws IOException { this(folder, new Maker(Maker.PAPER_MC)); }
+
+	Helper(Path folder, Maker maker) throws IOException {
 		this.folder = folder;
+		this.maker = maker;
 		Path file = folder.resolve("servers.json");
 		if (Files.exists(file))
 			for (var entry : GSON.fromJson(Files.readString(file), GameServer.Entry[].class)) servers.put(entry.id(), new GameServer(entry, run(entry.id())));
@@ -52,7 +67,16 @@ final class Helper {
 	}
 
 	/** @return what the answer to the request holds */
-	synchronized Object answer(JsonObject request) throws IOException {
+	Object answer(JsonObject request) throws IOException {
+		if (!text(request, "op").equals("options")) return locked(request);
+		var versions = maker.versions();
+		String stable = maker.stable(versions.get("paper")); // may take seconds, and the servers need their turn
+		synchronized (this) {
+			return new Options(versions, stable, freePort(), System.getProperty("user.home"));
+		}
+	}
+
+	private synchronized Object locked(JsonObject request) throws IOException {
 		String op = text(request, "op");
 		if (ALONE.contains(op) && !request.has("deploy") && server(request).busy()) throw new IOException("배포가 진행 중입니다. 끝난 뒤에 하세요.");
 		switch (op) {
@@ -61,7 +85,7 @@ final class Helper {
 				var views = new ArrayList<View>();
 				for (var each : servers.values()) views.add(view(each));
 				return new State(views,
-						server == null ? null : server.console(request.has("from") ? request.get("from").getAsLong() : -1), Files.exists(SERVICE), totalMemoryMb(), System.currentTimeMillis());
+						server == null ? null : server.console(request.has("from") ? request.get("from").getAsLong() : -1), Files.exists(SERVICE), totalMemoryMb(), System.currentTimeMillis(), making);
 			}
 			case "found" -> {
 				return Finder.find(List.of(Path.of(System.getProperty("user.home")), Path.of("/opt"), Path.of("/srv")),
@@ -69,6 +93,8 @@ final class Helper {
 			}
 			case "rehearsal" -> { return rehearsal(server(request).entry); }
 			case "add" -> { return add(request); }
+			case "create" -> create(request);
+			case "folders" -> { return folders(Path.of(text(request, "path"))); }
 			case "remove" -> {
 				var server = server(request);
 				if (server.alive()) throw new IOException("서버를 끈 뒤에 뺄 수 있습니다.");
@@ -116,19 +142,83 @@ final class Helper {
 				server.startedAt(), server.cpu(), server.memoryMb(), server.problem, server.busy());
 	}
 
-	private String add(JsonObject request) throws IOException {
-		String name = text(request, "name").strip(), command = text(request, "command").strip(), stop = text(request, "stop").strip();
+	static String name(JsonObject from) throws IOException {
+		String name = text(from, "name").strip();
 		if (name.isEmpty() || name.length() > 60) throw new IOException("이름을 60자 이내로 적어 주세요.");
+		return name;
+	}
+
+	private String add(JsonObject request) throws IOException {
+		String name = name(request), command = text(request, "command").strip(), stop = text(request, "stop").strip();
 		Path path = Path.of(text(request, "folder").strip());
 		if (!path.isAbsolute() || !Files.isDirectory(path)) throw new IOException("서버컴에 없는 폴더입니다: " + path);
-		String real = path.toRealPath().toString();
-		if (servers.values().stream().anyMatch(other -> other.entry.folder().equals(real))) throw new IOException("이미 등록한 폴더입니다: " + real);
 		if (GameServer.words(command).isEmpty()) throw new IOException("시작 명령을 적어 주세요.");
-		if (stop.isEmpty()) stop = "stop";
-		var entry = new GameServer.Entry(UUID.randomUUID().toString(), name, real, command, stop, false);
+		return register(name, path, command, stop.isEmpty() ? "stop" : stop, false);
+	}
+
+	private String register(String name, Path folder, String command, String stop, boolean autoRestart) throws IOException {
+		String real = folder.toRealPath().toString();
+		if (servers.values().stream().anyMatch(other -> other.entry.folder().equals(real))) throw new IOException("이미 등록한 폴더입니다: " + real);
+		var entry = new GameServer.Entry(UUID.randomUUID().toString(), name, real, command, stop, autoRestart);
 		servers.put(entry.id(), new GameServer(entry, run(entry.id())));
 		save();
 		return entry.id();
+	}
+
+	/** Checks everything it can right away; the rest goes on without the app and shows in the state. */
+	private void create(JsonObject request) throws IOException {
+		if (making != null && making.problem == null && making.id == null) throw new IOException("다른 서버를 만드는 중입니다. 끝난 뒤에 만드세요.");
+		var order = Maker.Order.read(request, totalMemoryMb());
+		boolean autoRestart = text(request, "autoRestart").equals("true");
+		for (var other : servers.values()) {
+			if (order.folder().startsWith(other.entry.folder())) throw new IOException("다른 서버의 폴더 안입니다: " + other.entry.name());
+			var address = GameServer.address(Path.of(other.entry.folder()));
+			if (address != null && address.getPort() == order.port()) throw new IOException(other.entry.name() + " 서버가 이미 쓰는 포트입니다: " + order.port());
+		}
+		making = new Making(order.name(), "버전 확인", 0, null, null);
+		Path jar = folder.resolve("new-server.jar");
+		Thread.ofPlatform().daemon().start(() -> {
+			try {
+				String java = maker.fetch(order, jar, percent -> making = new Making(order.name(), "서버 파일 받기", percent, null, null));
+				synchronized (this) {
+					Maker.build(order, jar);
+					String id = register(order.name(), order.folder(), Maker.command(order, java), order.paper() ? "stop" : "shutdown", autoRestart);
+					making = new Making(order.name(), "완료", 100, null, id);
+				}
+			} catch (IOException | RuntimeException e) {
+				making = new Making(order.name(), making.step, making.percent, e.getMessage() == null ? e.toString() : e.getMessage(), null);
+			} finally {
+				jar.toFile().delete();
+			}
+		});
+	}
+
+	/** The first port from the usual one on that no server here is set to and nothing uses now. */
+	private int freePort() throws IOException {
+		var taken = new HashSet<Integer>();
+		for (var server : servers.values()) {
+			var address = GameServer.address(Path.of(server.entry.folder()));
+			if (address != null) taken.add(address.getPort());
+		}
+		for (int port = 25565; ; port++) {
+			if (taken.contains(port)) continue;
+			try (var ignored = new ServerSocket(port)) {
+				return port;
+			} catch (IOException e) {
+				if (port == 65535) throw e;
+			}
+		}
+	}
+
+	/** What to choose from in a folder, or in the nearest one that is there. */
+	private static Folders folders(Path path) throws IOException {
+		if (!path.isAbsolute()) path = Path.of(System.getProperty("user.home"));
+		path = path.normalize();
+		while (!Files.isDirectory(path) || !Files.isReadable(path)) path = path.getParent();
+		try (var all = Files.list(path)) {
+			return new Folders(path.toString(), path.getParent() == null ? null : path.getParent().toString(),
+					all.filter(Files::isDirectory).map(folder -> folder.getFileName().toString()).filter(name -> !name.startsWith(".")).sorted(String.CASE_INSENSITIVE_ORDER).toList());
+		}
 	}
 
 	/** How to rehearse a server. @param config and work are what the engine gets; @param problem why it cannot be done, or null */

@@ -1,0 +1,197 @@
+package org.lazberry.rehearsal.helper;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.function.IntConsumer;
+import java.util.regex.Pattern;
+
+/** Puts new servers together: the official jar and the first settings. */
+final class Maker {
+	/** What the user chose, checked. @param paper or else Velocity; the last three are for Paper only */
+	record Order(boolean paper, String name, Path folder, String version, int memoryGb, int port, int players, String mode, String world) {
+		static Order read(JsonObject from, long totalMemoryMb) throws IOException {
+			boolean paper = Helper.text(from, "kind").equals("paper");
+			if (!paper && !Helper.text(from, "kind").equals("velocity")) throw new IOException("서버 종류를 고르세요.");
+			if (paper && !Helper.text(from, "eula").equals("true")) throw new IOException("마인크래프트 EULA에 동의해야 서버를 만들 수 있습니다.");
+			String version = Helper.text(from, "version"), mode = Helper.text(from, "mode"), world = Helper.text(from, "world");
+			if (!RELEASE.matcher(version).matches()) throw new IOException("버전을 고르세요.");
+			if (paper && (!Set.of("survival", "creative", "adventure").contains(mode) || !Set.of("normal", "flat").contains(world))) throw new IOException("게임 모드와 월드를 고르세요.");
+			return new Order(paper, Helper.name(from), folder(Helper.text(from, "folder")), version,
+					number(from, "memory", "메모리(GB)", 1, (int) Math.max(1, totalMemoryMb >> 10)), number(from, "port", "포트", 1024, 65535),
+					paper ? number(from, "players", "최대 인원", 1, 10000) : 0, mode, world);
+		}
+
+		private static int number(JsonObject from, String key, String name, int least, int most) throws IOException {
+			String text = Helper.text(from, key);
+			if (!text.matches("\\d{1,6}") || Integer.parseInt(text) < least || Integer.parseInt(text) > most)
+				throw new IOException(name + "는 " + least + "에서 " + most + " 사이로 적어 주세요.");
+			return Integer.parseInt(text);
+		}
+
+		/** Never a folder that holds anything. */
+		private static Path folder(String text) throws IOException {
+			Path folder = Path.of(text.strip());
+			if (!folder.isAbsolute()) throw new IOException("폴더는 /로 시작하는 전체 경로로 적어 주세요.");
+			folder = folder.normalize();
+			if (Files.exists(folder)) {
+				if (!Files.isDirectory(folder)) throw new IOException("같은 이름의 파일이 있습니다: " + folder);
+				try (var files = Files.newDirectoryStream(folder)) {
+					if (files.iterator().hasNext()) throw new IOException("비어 있지 않은 폴더입니다: " + folder);
+				}
+			}
+			Path parent = folder;
+			while (!Files.exists(parent)) parent = parent.getParent();
+			if (!Files.isWritable(parent)) throw new IOException("이 위치에 폴더를 만들 권한이 없습니다: " + parent);
+			if (Files.getFileStore(parent).getUsableSpace() < 2L << 30) throw new IOException("디스크에 빈 공간이 2GB보다 적습니다.");
+			return folder;
+		}
+	}
+
+	static final URI PAPER_MC = URI.create("https://fill.papermc.io/v3/projects/");
+	private static final Pattern RELEASE = Pattern.compile("\\d+(\\.\\d+){1,2}");
+	private final URI api;
+
+	Maker(URI api) { this.api = api; }
+
+	/** The newest first. Older Paper does not run on the Java that current versions need. */
+	Map<String, List<String>> versions() throws IOException { return Map.of("paper", versions("paper", 20), "velocity", versions("velocity", Integer.MAX_VALUE)); }
+
+	/** @param minor of 1.x, the oldest to list */
+	private List<String> versions(String project, int minor) throws IOException {
+		var versions = new ArrayList<String>();
+		for (var family : ask(project).getAsJsonObject("versions").entrySet())
+			for (var version : family.getValue().getAsJsonArray()) {
+				String[] parts = version.getAsString().split("\\.");
+				if (RELEASE.matcher(version.getAsString()).matches() && (Integer.parseInt(parts[0]) > 1 || Integer.parseInt(parts[1]) >= minor)) versions.add(version.getAsString());
+			}
+		return versions;
+	}
+
+	/** @return the newest Paper version that is not a trial one any more, or null */
+	String stable(List<String> versions) throws IOException {
+		for (String version : versions)
+			if (ask("paper/versions/" + version + "/builds/latest").get("channel").getAsString().equals("STABLE")) return version;
+		return null;
+	}
+
+	/** Fetches the jar to a file of ours. @return how to call the Java it needs */
+	String fetch(Order order, Path jar, IntConsumer percent) throws IOException {
+		String version = (order.paper ? "paper" : "velocity") + "/versions/" + order.version;
+		int needs = ask(version).getAsJsonObject("version").getAsJsonObject("java").getAsJsonObject("version").get("minimum").getAsInt();
+		String java = java(needs, Runtime.version().feature(), Path.of("/usr/lib/jvm"));
+		if (java == null) throw new IOException("이 버전에는 Java " + needs + " 이상이 필요합니다. 서버컴에 설치한 뒤 다시 만드세요.");
+		var download = ask(version + "/builds/latest").getAsJsonObject("downloads").getAsJsonObject("server:default");
+		long size = download.get("size").getAsLong(), done = 0;
+		try {
+			var hash = MessageDigest.getInstance("SHA-256");
+			try (var in = new DigestInputStream(open(URI.create(download.get("url").getAsString())), hash); var out = Files.newOutputStream(jar)) {
+				byte[] bytes = new byte[64 << 10];
+				for (int length; (length = in.read(bytes)) > 0; percent.accept((int) Math.min(100, 100 * done / Math.max(1, size)))) {
+					out.write(bytes, 0, length);
+					done += length;
+				}
+			}
+			if (!HexFormat.of().formatHex(hash.digest()).equals(download.getAsJsonObject("checksums").get("sha256").getAsString()))
+				throw new IOException("받은 파일이 공식 파일과 다릅니다. 다시 만들어 주세요.");
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
+		return java;
+	}
+
+	/** Makes the folder. Leaves nothing behind when it fails. */
+	static void build(Order order, Path jar) throws IOException {
+		boolean existed = Files.exists(order.folder);
+		Path settings = order.folder.resolve(order.paper ? "server.properties" : "velocity.toml"), eula = order.folder.resolve("eula.txt"), server = order.folder.resolve("server.jar");
+		try {
+			Files.createDirectories(order.folder);
+			if (order.paper) {
+				var values = new Properties();
+				values.putAll(Map.of("server-port", "" + order.port, "max-players", "" + order.players, "gamemode", order.mode, "level-type", "minecraft:" + order.world, "motd", order.name));
+				// The game's own default, which it otherwise complains is missing.
+				if (order.world.equals("flat")) values.put("generator-settings", "{\"layers\":[{\"block\":\"minecraft:bedrock\",\"height\":1},{\"block\":\"minecraft:dirt\",\"height\":2},{\"block\":\"minecraft:grass_block\",\"height\":1}],\"biome\":\"minecraft:plains\"}");
+				try (var out = Files.newOutputStream(settings)) {
+					values.store(out, null);
+				}
+				Files.writeString(eula, "eula=true\n");
+			} else {
+				// Velocity fills in single values it misses, but not whole sections.
+				Files.writeString(settings, """
+						config-version = "2.7"
+						bind = "0.0.0.0:%d"
+						online-mode = true
+						player-info-forwarding-mode = "none"
+						forwarding-secret-file = "forwarding.secret"
+
+						[servers]
+						# lobby = "127.0.0.1:25566"
+						try = []
+
+						[forced-hosts]
+						""".formatted(order.port));
+			}
+			Files.move(jar, server);
+		} catch (IOException e) {
+			for (Path file : List.of(settings, eula, server)) Files.deleteIfExists(file);
+			if (!existed) Files.deleteIfExists(order.folder);
+			throw e;
+		}
+	}
+
+	static String command(Order order, String java) {
+		return "%1$s -Xms%2$dG -Xmx%2$dG -jar server.jar%3$s".formatted(java, order.memoryGb, order.paper ? " nogui" : "");
+	}
+
+	/** The oldest Java that is new enough: older servers refuse much newer ones. */
+	static String java(int needs, int usual, Path installed) throws IOException {
+		String best = usual >= needs ? "java" : null;
+		int bestVersion = usual >= needs ? usual : Integer.MAX_VALUE;
+		if (Files.isDirectory(installed))
+			try (var folders = Files.newDirectoryStream(installed)) {
+				for (Path folder : folders) {
+					if (!Files.isReadable(folder.resolve("release")) || !Files.exists(folder.resolve("bin/java"))) continue;
+					var version = Pattern.compile("JAVA_VERSION=\"(\\d+)").matcher(Files.readString(folder.resolve("release")));
+					if (!version.find() || Integer.parseInt(version.group(1)) < needs || Integer.parseInt(version.group(1)) >= bestVersion) continue;
+					best = folder.resolve("bin/java").toString();
+					bestVersion = Integer.parseInt(version.group(1));
+				}
+			}
+		return best;
+	}
+
+	private JsonObject ask(String path) throws IOException {
+		try (var in = open(api.resolve(path))) {
+			return JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+		}
+	}
+
+	private static InputStream open(URI address) throws IOException {
+		var connection = (HttpURLConnection) address.toURL().openConnection();
+		connection.setRequestProperty("User-Agent", "plugin-rehearsal/1.0");
+		connection.setConnectTimeout(8_000);
+		connection.setReadTimeout(15_000);
+		try {
+			if (connection.getResponseCode() == 200) return connection.getInputStream();
+		} catch (IOException e) {
+			throw new IOException("서버컴에서 " + address.getHost() + "에 연결하지 못했습니다. 인터넷 연결을 확인하세요.", e);
+		}
+		throw new IOException(address.getHost() + "에서 파일을 찾지 못했습니다 (" + connection.getResponseCode() + ").");
+	}
+}
