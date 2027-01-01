@@ -509,7 +509,7 @@ final class AiTools {
 		}, "server!", "rehearsal!: its id", order);
 		tool("revert", "Takes a deploy back: the former JAR and settings return and the server restarts. Needs user_said.", given -> {
 			var server = server(given);
-			return note("Roll back", server.get("name").getAsString(), text(given, "deploy"), said(given, true), () -> { ordered(given, true); session.deploy("revert", server.get("id").getAsString(), text(given, "deploy")); return "Started. See history."; });
+			return note("Roll back", server.get("name").getAsString(), text(given, "deploy"), said(given, true), () -> { ordered(given, true); session.deploy("revert", server.get("id").getAsString(), text(given, "deploy")); return "Started. Players get a notice first; until the server stops, history still shows the former outcome. Wait for REVERTED."; });
 		}, "server!", "deploy!: its id", order);
 	}
 
