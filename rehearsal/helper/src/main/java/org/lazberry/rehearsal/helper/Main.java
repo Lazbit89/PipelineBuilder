@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -27,14 +28,21 @@ import java.util.concurrent.TimeUnit;
  * <pre>
  * serve FOLDER [--wait]  the helper; --wait takes over from a running one when that ends
  * connect FOLDER         joins its input and output to the helper, starting or replacing it first
+ * receive FOLDER         takes files from its input: the length as 8 bytes, then the content; answers each with "file NAME"
+ * send PATH              writes a file to its output, or a folder as a ZIP; PATH is in Base64
  * </pre>
  * They talk over a socket file in FOLDER, which only the user can open. No port is opened.
  */
 public final class Main {
 	public static void main(String[] args) throws Exception {
+		if (args[0].equals("send")) {
+			ServerFiles.send(Path.of(new String(Base64.getUrlDecoder().decode(args[1]), StandardCharsets.UTF_8)));
+			return;
+		}
 		Path folder = Path.of(args[1]).toAbsolutePath().normalize();
 		if (args[0].equals("serve")) serve(folder, args.length > 2);
 		else if (args[0].equals("connect")) connect(folder);
+		else if (args[0].equals("receive")) ServerFiles.receive(folder, System.in, System.out);
 		else throw new IllegalArgumentException(args[0]);
 	}
 
@@ -150,6 +158,8 @@ public final class Main {
 
 				[Service]
 				User=%s
+				# Without it, Java cannot use file names that are not in English.
+				Environment=LC_ALL=C.UTF-8
 				ExecStart=%s -Xmx128m -XX:+UseSerialGC -cp %s/current/* %s serve %s --wait
 				Restart=always
 				RestartSec=1

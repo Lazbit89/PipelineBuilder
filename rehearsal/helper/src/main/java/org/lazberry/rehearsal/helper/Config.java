@@ -101,7 +101,7 @@ final class Config {
 	}
 
 	/** All or nothing, with the same permissions as before: the file may hold passwords. */
-	private static void replace(Path file, byte[] bytes) throws IOException {
+	static void replace(Path file, byte[] bytes) throws IOException {
 		file = file.toRealPath();
 		Path next = file.resolveSibling(file.getFileName() + ".new");
 		Files.copy(file, next, StandardCopyOption.COPY_ATTRIBUTES, StandardCopyOption.REPLACE_EXISTING);

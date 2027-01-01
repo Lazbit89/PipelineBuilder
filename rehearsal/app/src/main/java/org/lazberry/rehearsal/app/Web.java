@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,6 +24,7 @@ final class Web {
 
 	private final Session session;
 	private final Servers servers;
+	private final Transfers transfers;
 	private final Computers computers;
 	private final Builds builds;
 	private final HttpServer server;
@@ -31,15 +33,17 @@ final class Web {
 	private final String token = HexFormat.of().formatHex(new SecureRandom().generateSeed(24));
 
 	/** @param closed called when the window is gone */
-	Web(Session session, Servers servers, Computers computers, Builds builds, Runnable closed) throws IOException {
+	Web(Session session, Servers servers, Transfers transfers, Computers computers, Builds builds, Runnable closed) throws IOException {
 		this.session = session;
 		this.servers = servers;
+		this.transfers = transfers;
 		this.computers = computers;
 		this.builds = builds;
 		this.closed = closed;
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
 		server.createContext("/", this::handle);
+		server.createContext("/download", this::download);
 		server.start();
 	}
 
@@ -58,6 +62,30 @@ final class Web {
 				send(exchange, 500, "text/plain", e.getMessage() == null ? e.toString() : e.getMessage());
 			}
 		}
+	}
+
+	/** Left open when it fails: then the browser sees that the file is not whole. */
+	private void download(HttpExchange exchange) throws IOException {
+		var file = transfers.redeem(query(exchange, "ticket"));
+		if (file == null) {
+			try (exchange) {
+				send(exchange, 404, "text/plain", "There is no such address.");
+			}
+			return;
+		}
+		String name = URLEncoder.encode(file.name() + (file.folder() ? ".zip" : ""), StandardCharsets.UTF_8).replace("+", "%20");
+		exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+		exchange.getResponseHeaders().set("Content-Disposition", "attachment; filename*=UTF-8''" + name);
+		exchange.getResponseHeaders().set("Cache-Control", "no-store");
+		exchange.sendResponseHeaders(200, file.folder() ? 0 : file.bytes() == 0 ? -1 : file.bytes());
+		try {
+			transfers.download(file, exchange.getResponseBody());
+		} catch (IOException e) {
+			throw e;
+		} catch (Exception e) {
+			throw new IOException(e);
+		}
+		exchange.close();
 	}
 
 	private void answer(HttpExchange exchange) throws Exception {
@@ -86,9 +114,15 @@ final class Web {
 			case "GET /ko.tsv" -> send(exchange, 200, "text/plain", resource("/ko.tsv"));
 			case "GET /result" -> send(exchange, 200, "application/json", session.result(query(exchange, "id")));
 			case "POST /servers" -> {
-				byte[] request = exchange.getRequestBody().readNBytes(100_000);
+				byte[] request = exchange.getRequestBody().readNBytes(8_000_000); // a text file fits in
 				send(exchange, 200, "application/json", servers.ask(new String(request, StandardCharsets.UTF_8)));
 			}
+			case "POST /upload" -> {
+				long bytes = Long.parseLong(exchange.getRequestHeaders().getFirst("Content-Length"));
+				transfers.upload(exchange.getRequestBody(), bytes, query(exchange, "id"), query(exchange, "path"), "true".equals(query(exchange, "replace")), "true".equals(query(exchange, "last")));
+				send(exchange, 200, "text/plain", "");
+			}
+			case "POST /ticket" -> send(exchange, 200, "text/plain", transfers.ticket(query(exchange, "id"), query(exchange, "path")));
 			case "POST /connect" -> {
 				// In the body, since addresses with a password in them end up in logs.
 				var asked = new Gson().fromJson(new String(exchange.getRequestBody().readNBytes(10_000), StandardCharsets.UTF_8), Asked.class);

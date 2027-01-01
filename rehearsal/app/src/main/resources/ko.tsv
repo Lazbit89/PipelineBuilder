@@ -642,3 +642,73 @@ The JAR has changed since this build. Build again.	빌드한 뒤 JAR이 바뀌�
 Add the plugin's project, and the code behind this error shows up here.	플러그인의 프로젝트를 추가하면 이 에러가 난 코드가 여기에 나옵니다.
 Changed after the server started, so the line may have moved.	서버를 켠 뒤에 고친 파일이라 줄이 어긋날 수 있습니다.
 The file no longer has this line. The server runs an older version of the code.	지금 파일에는 이 줄이 없습니다. 서버에서는 예전 코드가 돌고 있습니다.
+Files	파일
+Opening the folder	폴더를 여는 중
+The folder cannot be opened	폴더를 열 수 없습니다
+New folder	새 폴더
+You can also drop files and folders anywhere on the list	목록 아무 곳에나 파일이나 폴더를 끌어다 놓아도 됩니다
+Link	링크
+Permissions	권한
+Download	내려받기
+Download as ZIP	ZIP으로 내려받기
+Rename	이름 바꾸기
+This folder is empty. Drop files here to upload them.	빈 폴더입니다. 파일을 여기에 끌어다 놓으면 올라갑니다.
+Saved. The content from before is in {}	저장했습니다. 이전 내용은 {} 파일에 있습니다
+Close {} without saving? Your changes are lost.	저장하지 않고 {} 파일을 닫을까요? 바꾼 내용은 사라집니다.
+Delete {}? This cannot be undone.	{}: 이 파일을 지울까요? 되돌릴 수 없습니다.
+Delete {}? Everything in this folder is deleted too. This cannot be undone.	{}: 이 폴더를 지울까요? 안에 있는 것도 모두 지워지고, 되돌릴 수 없습니다.
+The server is running and may be using it.	서버가 켜져 있어서 지금 쓰고 있는 것일 수 있습니다.
+Private	나만
+Shared	같이 쓰기
+Runnable	실행 가능
+Everyone reads, the owner changes	모두 읽고, 소유자만 고침
+Only the owner. For files with passwords	소유자만. 비밀번호가 든 파일에
+The group can change it too	그룹도 고칠 수 있음
+For start scripts and programs	시작 스크립트와 프로그램에
+Everyone opens, the owner changes	모두 열어 보고, 소유자만 고침
+Only the owner can open it	소유자만 열 수 있음
+Only {} can change the permissions of this.	이 권한은 {} 사용자만 바꿀 수 있습니다.
+Also for everything inside	안에 있는 것까지 모두
+Choose each one	하나씩 고르기
+Read	읽기
+Open	열기
+Run	실행
+Owner	소유자
+Group	그룹
+Others	나머지
+Apply	적용
+The permissions of the folder and everything inside are changed.	폴더와 그 안에 있는 모든 것의 권한을 바꿨습니다.
+There are no files in there.	올릴 파일이 없습니다.
+Replace {#} files and folders?	파일과 폴더 {#}개를 바꿀까요?
+Replace {}?	{}: 이미 있습니다. 바꿀까요?
+Folders are merged: files with the same name are replaced, the others stay.	폴더는 합칩니다. 이름이 같은 파일은 바뀌고, 나머지는 그대로 남습니다.
+The file that is there now is lost.	지금 있는 파일은 사라집니다.
+Replace	바꾸기
+The file could not be read or the connection was lost.	파일을 읽지 못했거나 연결이 끊겼습니다.
+Uploaded before that: {#} of {#}	그 전에 올라간 파일: {#}/{#}
+Upload cancelled. Uploaded before that: {#} of {#}	올리기를 취소했습니다. 그 전에 올라간 파일: {#}/{#}
+Uploaded 1 file	파일 1개를 올렸습니다
+Uploaded {#} files	파일 {#}개를 올렸습니다
+Cancel upload	올리기 취소
+The files could not be read: {}	파일을 읽지 못했습니다: {}
+This leads out of the server's folder.	서버 폴더 밖으로 나가는 위치라 열 수 없습니다.
+This file is no longer there: {}	파일이 이제 없습니다: {}
+The server's folder itself cannot be changed here.	서버 폴더 자체는 여기서 바꿀 수 없습니다.
+There is no permission to open this folder.	이 폴더를 열 권한이 없습니다.
+There is no permission to read this file.	이 파일을 읽을 권한이 없습니다.
+There is no permission to read this.	읽을 권한이 없습니다.
+There is no permission to change this file.	이 파일을 고칠 권한이 없습니다.
+There is no permission to put files into this folder.	이 폴더에 파일을 넣을 권한이 없습니다.
+This is not a file.	파일이 아닙니다.
+This file is too large to open here. Download it instead.	여기서 열기에는 너무 큰 파일입니다. 내려받아서 보세요.
+This is not a text file. Download it instead.	텍스트 파일이 아닙니다. 내려받아서 보세요.
+This file has changed on the computer since you opened it. Copy your changes, then open it again.	파일을 연 뒤에 서버컴에서 내용이 바뀌었습니다. 고친 내용을 복사해 두고 다시 여세요.
+This name is already taken: {}	이미 있는 이름입니다: {}
+This name cannot be used: {}	쓸 수 없는 이름입니다: {}
+These permissions cannot be used: {}	쓸 수 없는 권한입니다: {}
+Not everything in the folder could be changed. Failed: {#}	폴더 안의 일부는 바꾸지 못했습니다. 실패: {#}개
+Only the owner can change the permissions: {}	소유자만 권한을 바꿀 수 있습니다: {}
+There is a folder with this name: {}	같은 이름의 폴더가 있습니다: {}
+The running server would overwrite this file. Use the settings tab, or stop the server first.	켜진 서버가 이 파일을 다시 덮어씁니다. 설정 탭에서 바꾸거나 서버를 먼저 끄세요.
+The disk of the computer is full.	서버컴의 디스크가 가득 찼습니다.
+The file did not arrive.	파일이 도착하지 않았습니다.
