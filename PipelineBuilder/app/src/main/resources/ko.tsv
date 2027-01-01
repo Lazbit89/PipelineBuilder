@@ -499,6 +499,7 @@ Version	버전
 World	월드
 Default terrain	기본 지형
 Flat	평지
+All servers together need {#} GB, but this computer has {#} GB	모든 서버를 켜면 {#}GB가 필요한데, 이 컴퓨터는 {#}GB입니다
 {#} GB in total	전체 {#}GB
 {#} GB in total. The other {#} servers use {#} GB when all are running	전체 {#}GB. 다른 서버 {#}대를 모두 켜면 {#}GB를 씁니다
 You can turn these on and off later in the settings of the server.	나중에 서버의 설정 탭에서 언제든 켜고 끌 수 있습니다.
