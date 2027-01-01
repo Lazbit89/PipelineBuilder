@@ -1,4 +1,4 @@
-# PipelineBuilder (가칭)
+# PipelineBuilder
 
 > 마인크래프트 서버를 운영하는 앱. 서버를 켜고 관리하며, 플러그인을 복제 서버에서 먼저 돌려보고, 안전할 때만 배포하고, 문제가 생기면 되돌린다.
 
@@ -108,13 +108,12 @@ LRF 템플릿을 내놓기 전에 LRF 쪽에서 부팅 실패 처리, README 예
 
 ## 아직 정하지 않은 것
 
-- 앱 이름
 - 서버마다 리허설에 쓸 DB를 앱에서 적는 화면 (지금은 파일로 설정하고, 없으면 DB 연결을 막은 채 리허설한다)
 - 가격 (고객이 돈을 낼지는 아직 검증되지 않음)
 
 ## 앱 실행
 
-`rehearsal/`에서 `./gradlew :app:exe`를 실행하면 `app/build/exe/PluginRehearsal/PluginRehearsal.exe`가 만들어진다. Windows의 Edge와 ssh를 쓴다.
+`PipelineBuilder/`에서 `./gradlew :app:exe`를 실행하면 `app/build/exe/PipelineBuilder/PipelineBuilder.exe`가 만들어진다. Windows의 Edge와 ssh를 쓴다.
 
 - **앱 본체:** Java. 화면은 웹 기술이고 이 PC에서만 열린다.
 - **서버컴 연결:** 대시보드의 "기기 연결하기" 팝업에 주소, 사용자 이름, 비밀번호나 키 파일, 표시 이름(선택)을 적어 더한다. 비밀번호를 적으면 이 PC의 공개 키를 서버컴에 등록하는 데 한 번만 쓰고 저장하지 않는다. 이 PC에 키가 없으면 그때 만든다. 다른 서버컴을 누르면 그쪽으로 연결하고, 앞의 서버컴에서 돌던 게임 서버는 그대로 돈다. 리허설 중에는 바꿀 수 없다. SSH 키를 쓰고, 처음 보는 컴퓨터면 지문을 확인받는다. 엔진과 새 JAR은 앱이 올린다. 서버컴에는 Java 21 이상이 있어야 한다.
@@ -131,7 +130,7 @@ LRF 템플릿을 내놓기 전에 LRF 쪽에서 부팅 실패 처리, README 예
 
 | 경로 | 내용 |
 |---|---|
-| `rehearsal/` | 리허설 엔진 (Java 21). `guard`는 연결 차단, `probe`는 측정, `engine`은 복제·실행·판정, `helper`는 서버컴에서 서버를 켜고 끄는 도우미, `tools`는 서버에 들어가는 관리 도구 플러그인, `app`은 창과 SSH 연결. `./gradlew test`로 확인 |
+| `PipelineBuilder/` | 리허설 엔진 (Java 21). `guard`는 연결 차단, `probe`는 측정, `engine`은 복제·실행·판정, `helper`는 서버컴에서 서버를 켜고 끄는 도우미, `tools`는 서버에 들어가는 관리 도구 플러그인, `app`은 창과 SSH 연결. `./gradlew test`로 확인 |
 | `design/` | 화면 시안 |
 | `pipeline idea/` | 처음 아이디어와 스케치 |
 | `BuildDiary/` | 예전 버전 화면 |
