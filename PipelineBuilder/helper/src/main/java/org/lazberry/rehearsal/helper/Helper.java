@@ -30,7 +30,7 @@ final class Helper {
 	static final Path SERVICE = Path.of("/etc/systemd/system/mc-helper.service");
 	/** What must not come between the steps of a deploy. Those say so themselves. */
 	private static final Set<String> ALONE = Set.of("start", "stop", "restart", "kill", "autoRestart", "tool", "remove", "deploy", "revert", "configure",
-			"fileWrite", "fileMode", "fileFolder", "fileRename", "fileDelete", "filePlace");
+			"fileWrite", "fileMode", "fileFolder", "fileRename", "fileMove", "fileDelete", "filePlace", "fileUnzip");
 	/** The plugin that goes into the servers lies next to our own jar. */
 	static final Path TOOLS = Path.of(java.net.URI.create(Helper.class.getProtectionDomain().getCodeSource().getLocation().toString())).resolveSibling("server-tools.jar");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
@@ -155,7 +155,8 @@ final class Helper {
 			case "configure" -> configure(server(request), request);
 			case "fileList" -> { return files(request).list(text(request, "path")); }
 			case "fileRead" -> { return files(request).read(text(request, "path")); }
-			case "filePath" -> { return files(request).path(text(request, "path")); }
+			case "filePack" -> { return files(request).pack(paths(request)); }
+			case "fileUnzip" -> { return files(request).zipped(text(request, "path")); }
 			case "fileWrite" -> {
 				if (text(request, "path").equals("server.properties") && server(request).alive())
 					throw new IOException("The running server would overwrite this file. Use the settings tab, or stop the server first.");
@@ -164,7 +165,8 @@ final class Helper {
 			case "fileMode" -> files(request).mode(text(request, "path"), text(request, "mode"), request.get("inside").getAsBoolean());
 			case "fileFolder" -> files(request).folder(text(request, "path"));
 			case "fileRename" -> files(request).rename(text(request, "path"), text(request, "name"));
-			case "fileDelete" -> files(request).delete(text(request, "path"));
+			case "fileMove" -> files(request).move(paths(request), text(request, "to"));
+			case "fileDelete" -> files(request).delete(paths(request));
 			case "filePlace" -> {
 				if (!text(request, "upload").matches("[0-9a-f-]{36}")) throw new IOException("Unknown request: " + op);
 				files(request).place(folder.resolve("uploads").resolve(text(request, "upload")), text(request, "path"), request.get("replace").getAsBoolean());
@@ -200,6 +202,13 @@ final class Helper {
 	}
 
 	private ServerFiles files(JsonObject request) throws IOException { return new ServerFiles(server(request).entry.folder()); }
+
+	private static List<String> paths(JsonObject request) throws IOException {
+		var paths = new ArrayList<String>();
+		if (request.has("paths")) for (var path : request.getAsJsonArray("paths")) paths.add(path.getAsString());
+		if (paths.isEmpty()) throw new IOException("Nothing is selected.");
+		return paths;
+	}
 
 	private Backups backups(GameServer server) throws IOException {
 		var its = backups.get(server.entry.id());

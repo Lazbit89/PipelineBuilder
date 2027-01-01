@@ -1,6 +1,8 @@
 package org.lazberry.rehearsal.app;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonParser;
 
 import java.io.BufferedReader;
 import java.io.DataOutputStream;
@@ -9,20 +11,19 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
-import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Brings files to and from the servers, next to the connection that everything else uses, so that big ones hold nothing up. */
 final class Transfers {
-	/** What the helper says about a file to download. @param path the real one on the computer */
-	record Ready(String path, String name, boolean folder, long bytes) {}
+	/** What the helper says about a download. @param bytes of the one file when it is not a ZIP; @param files for the helper, which packs them */
+	record Pack(String name, boolean zip, long bytes, JsonArray files) {}
 
 	private static final String JAVA = "exec java -Xmx64m -XX:+UseSerialGC -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp 'helper/current/*' org.lazberry.rehearsal.helper.Main ";
 	private final Remote remote;
 	private final Servers servers;
-	private final Map<String, Ready> tickets = new ConcurrentHashMap<>();
+	private final Map<String, Pack> tickets = new ConcurrentHashMap<>();
 	/** Takes one file after another, because a connection for each would make a folder of small ones slow. */
 	private Process receiver;
 	private BufferedReader answers;
@@ -96,25 +97,42 @@ final class Transfers {
 		receiver = null;
 	}
 
-	/** @return what lets the browser fetch this file once: its own downloads cannot carry the token of the page */
-	String ticket(String id, String path) throws Exception {
-		var ready = new Gson().fromJson(servers.ask(new Gson().toJson(Map.of("op", "filePath", "id", id, "path", path))), Ready.class);
+	/** @param request JSON with the server's id and the paths; @return what lets the browser fetch them once: its own downloads cannot carry the token of the page */
+	String ticket(String request) throws Exception {
+		var json = JsonParser.parseString(request).getAsJsonObject();
+		json.addProperty("op", "filePack");
+		var ready = new Gson().fromJson(servers.ask(json.toString()), Pack.class);
 		String ticket = HexFormat.of().formatHex(new SecureRandom().generateSeed(24));
 		tickets.put(ticket, ready);
 		return ticket;
 	}
 
 	/** @return null if there is no such ticket, or not any more */
-	Ready redeem(String ticket) { return tickets.remove(ticket); }
+	Pack redeem(String ticket) { return tickets.remove(ticket); }
 
-	/** Writes a file, or a folder as a ZIP. Fails if anything is missing at the end. */
-	void download(Ready file, OutputStream to) throws Exception {
-		String path = Base64.getUrlEncoder().withoutPadding().encodeToString(file.path().getBytes(StandardCharsets.UTF_8));
-		var process = remote.talk(JAVA + "send " + path + " 2>/dev/null");
+	/** Starts to unpack a ZIP. @return the process, whose output says how far it is; it stops when that is closed */
+	Process unzip(String id, String path) throws Exception {
+		return tell("unzip", servers.ask(new Gson().toJson(Map.of("op", "fileUnzip", "id", id, "path", path))));
+	}
+
+	/** In the input, since a command line has no room for many names. */
+	private Process tell(String command, String json) throws IOException {
+		var process = remote.talk(JAVA + command + " 2>/dev/null");
+		try (var out = process.getOutputStream()) {
+			out.write((json + "\n").getBytes(StandardCharsets.UTF_8));
+		} catch (IOException e) {
+			// It is gone; its missing output says so.
+		}
+		return process;
+	}
+
+	/** Writes a file, or several as a ZIP. Fails if anything is missing at the end. */
+	void download(Pack file, OutputStream to) throws Exception {
+		var process = tell("send", new Gson().toJson(file));
 		try (var in = process.getInputStream()) {
-			if (file.folder()) {
+			if (file.zip()) {
 				in.transferTo(to);
-				if (process.waitFor() != 0) throw new IOException("The folder could not be read completely.");
+				if (process.waitFor() != 0) throw new IOException("Not everything could be read.");
 				return;
 			}
 			byte[] part = new byte[1 << 16];

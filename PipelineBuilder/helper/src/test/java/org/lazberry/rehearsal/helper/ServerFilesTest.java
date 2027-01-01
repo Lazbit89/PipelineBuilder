@@ -10,12 +10,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -34,13 +37,16 @@ class ServerFilesTest {
 		var files = files();
 		for (String path : List.of("../secret.txt", "plugins/../../secret.txt", folder.resolve("secret.txt").toString(), "../new/file")) {
 			assertThrows(IOException.class, () -> files.read(path), path);
-			assertThrows(IOException.class, () -> files.path(path), path);
-			assertThrows(IOException.class, () -> files.delete(path), path);
+			assertThrows(IOException.class, () -> files.pack(List.of(path)), path);
+			assertThrows(IOException.class, () -> files.zipped(path), path);
+			assertThrows(IOException.class, () -> files.delete(List.of("plugins/config.yml", path)), path);
+			assertThrows(IOException.class, () -> files.move(List.of("plugins/config.yml", path), ""), path);
+			assertThrows(IOException.class, () -> files.move(List.of("plugins"), path), path);
 			assertThrows(IOException.class, () -> files.folder(path), path);
 			assertThrows(IOException.class, () -> files.rename(path, "x"), path);
 		}
 		assertThrows(IOException.class, () -> files.rename("plugins/config.yml", "../../out.yml"));
-		for (String root : List.of("", ".", "plugins/..")) assertThrows(IOException.class, () -> files.delete(root), root);
+		for (String root : List.of("", ".", "plugins/..")) assertThrows(IOException.class, () -> files.delete(List.of(root)), root);
 		assertEquals("not yours", Files.readString(folder.resolve("secret.txt")));
 		assertTrue(Files.exists(folder.resolve("server/plugins/config.yml")));
 	}
@@ -82,14 +88,79 @@ class ServerFilesTest {
 
 	@Test
 	void packsAFolder() throws Exception {
-		files();
+		var files = files();
+		assertFalse(files.pack(List.of("plugins/config.yml")).zip());
+		var pack = files.pack(List.of("plugins/config.yml", "plugins/빈 폴더"));
+		assertEquals("plugins.zip", pack.name());
+		assertEquals(List.of("config.yml", "빈 폴더"), pack.files().stream().map(ServerFiles.Ready::name).toList());
 		var packed = new ByteArrayOutputStream();
-		ServerFiles.zip(folder.resolve("server/plugins"), packed);
+		ServerFiles.zip(files.pack(List.of("plugins")).files(), packed);
 		var names = new ArrayList<String>();
 		try (var zip = new ZipInputStream(new ByteArrayInputStream(packed.toByteArray()))) {
 			for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) names.add(entry.getName());
 		}
 		assertEquals(List.of("plugins/", "plugins/config.yml", "plugins/빈 폴더/"), names.stream().sorted().toList());
+	}
+
+	@Test
+	void movesAllOrNothing() throws Exception {
+		var files = files();
+		Path server = folder.resolve("server");
+		Files.writeString(server.resolve("a.txt"), "a");
+		Files.writeString(server.resolve("config.yml"), "mine");
+		assertThrows(IOException.class, () -> files.move(List.of("a.txt", "config.yml"), "plugins"));
+		assertThrows(IOException.class, () -> files.move(List.of("a.txt", "plugins"), "plugins/빈 폴더"));
+		assertThrows(IOException.class, () -> files.move(List.of("a.txt", "gone.txt"), "plugins"));
+		assertThrows(IOException.class, () -> files.move(List.of("a.txt"), "config.yml"));
+		assertEquals("a", Files.readString(server.resolve("a.txt")));
+		files.move(List.of("a.txt", "plugins/config.yml"), "plugins/빈 폴더");
+		assertEquals("a", Files.readString(server.resolve("plugins/빈 폴더/a.txt")));
+		assertEquals("이름: 값\r\n", Files.readString(server.resolve("plugins/빈 폴더/config.yml")));
+		assertEquals("mine", Files.readString(server.resolve("config.yml")));
+	}
+
+	@Test
+	void unpacksIntoANewFolder() throws Exception {
+		files();
+		Path server = folder.resolve("server");
+		assertEquals("plugins 2", unzip(zip("with its folder", StandardCharsets.UTF_8, "plugins/", "plugins/a/b.txt", "plugins/c.txt")));
+		assertEquals("plugins/a/b.txt", Files.readString(server.resolve("plugins 2/a/b.txt")));
+		assertEquals("loose", unzip(zip("loose", StandardCharsets.UTF_8, "x/a.txt", "b.txt")));
+		assertEquals("b.txt", Files.readString(server.resolve("loose/b.txt")));
+		assertEquals("old", unzip(zip("old", Charset.forName("MS949"), "설정.yml", "sub\\b.yml")));
+		assertTrue(Files.exists(server.resolve("old/설정.yml")) && Files.exists(server.resolve("old/sub/b.yml")));
+
+		Path bad = zip("bad", StandardCharsets.UTF_8, "ok.txt", "a/../../../secret.txt");
+		assertThrows(IOException.class, () -> unzip(bad));
+		Path broken = zip("broken", StandardCharsets.UTF_8, "ok.txt", "some longer name.txt");
+		byte[] bytes = Files.readAllBytes(broken);
+		bytes[30 + "ok.txt".length() + 2] ^= 1; // in the content of the first
+		Files.write(broken, bytes);
+		assertThrows(IOException.class, () -> unzip(broken));
+		Files.writeString(broken, "no zip");
+		assertThrows(IOException.class, () -> unzip(broken));
+		assertEquals("not yours", Files.readString(folder.resolve("secret.txt")));
+		try (var left = Files.list(server)) {
+			assertEquals(List.of("bad.zip", "broken.zip", "loose", "loose.zip", "old", "old.zip", "plugins", "plugins 2", "with its folder.zip"), left.map(file -> file.getFileName().toString()).sorted().toList());
+		}
+	}
+
+	/** The content of each file is its name. */
+	private Path zip(String name, Charset names, String... files) throws IOException {
+		Path zip = folder.resolve("server").resolve(name + ".zip");
+		try (var out = new ZipOutputStream(Files.newOutputStream(zip), names)) {
+			for (String file : files) {
+				out.putNextEntry(new ZipEntry(file));
+				if (!file.endsWith("/")) out.write(file.getBytes(StandardCharsets.UTF_8));
+			}
+		}
+		return zip;
+	}
+
+	private static String unzip(Path zip) throws IOException {
+		var said = new ByteArrayOutputStream();
+		ServerFiles.unzip(zip, zip.getParent(), new PrintStream(said, true, StandardCharsets.UTF_8));
+		return said.toString(StandardCharsets.UTF_8).lines().toList().getLast().substring(5);
 	}
 
 	@Test
@@ -113,8 +184,8 @@ class ServerFilesTest {
 		assertThrows(IOException.class, () -> files.mode("", "700", false));
 		assertThrows(IOException.class, () -> files.mode("plugins/out", "777", false));
 		assertThrows(IOException.class, () -> files.read("plugins/out"));
-		assertThrows(IOException.class, () -> files.path("plugins/out"));
-		files.delete("plugins/out");
+		assertThrows(IOException.class, () -> files.pack(List.of("plugins/out")));
+		files.delete(List.of("plugins/out"));
 		assertTrue(Files.exists(folder.resolve("secret.txt")));
 	}
 

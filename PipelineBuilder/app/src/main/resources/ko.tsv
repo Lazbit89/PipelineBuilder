@@ -688,7 +688,6 @@ Uploaded before that: {#} of {#}	그 전에 올라간 파일: {#}/{#}
 Upload cancelled. Uploaded before that: {#} of {#}	올리기를 취소했습니다. 그 전에 올라간 파일: {#}/{#}
 Uploaded 1 file	파일 1개를 올렸습니다
 Uploaded {#} files	파일 {#}개를 올렸습니다
-Cancel upload	올리기 취소
 The files could not be read: {}	파일을 읽지 못했습니다: {}
 This leads out of the server's folder.	서버 폴더 밖으로 나가는 위치라 열 수 없습니다.
 This file is no longer there: {}	파일이 이제 없습니다: {}
@@ -726,3 +725,41 @@ Optional plugins that are not here: {}	있으면 쓰지만 이 서버에는 없�
 {} needs Java {} or newer, but this server runs on Java {}.	{}: Java {} 이상이 필요한데, 이 서버는 Java {} 버전으로 켜집니다.
 This JAR is not a Paper plugin: it has no readable plugin.yml or paper-plugin.yml.	Paper 플러그인 JAR이 아닙니다. 읽을 수 있는 plugin.yml이나 paper-plugin.yml이 없습니다.
 This file is not a JAR, or it is damaged.	JAR 파일이 아니거나 손상된 파일입니다.
+Select	선택
+Select all	모두 선택
+1 item	1개
+{} items	{}개
+Open the folder for 1 item	1개를 옮길 폴더를 여세요
+Open the folder for {} items	{}개를 옮길 폴더를 여세요
+Move here	여기로 옮기기
+{} selected	{}개 선택
+Move to another folder	다른 폴더로 옮기기
+Clear the selection	선택 해제
+Move	옮기기
+Move {}?	{}: 옮길까요?
+Move {} files and folders?	파일과 폴더 {}개를 옮길까요?
+Delete {} files and folders?	파일과 폴더 {}개를 지울까요?
+Everything in the folders is deleted too. This cannot be undone.	폴더 안의 내용도 모두 지워지고, 되돌릴 수 없습니다.
+Moved 1 item to {}	1개를 {} 폴더로 옮겼습니다
+Moved {} items to {}	{}개를 {} 폴더로 옮겼습니다
+Unpack	압축 풀기
+Unpack here	여기에 압축 풀기
+Unpack {}?	{}: 압축을 풀까요?
+It goes into a new folder here. Nothing is replaced.	여기에 새 폴더를 만들어 풉니다. 기존 파일은 바뀌지 않습니다.
+Unpacking {}	압축 푸는 중: {}
+Unpacked into {}	{} 폴더에 압축을 풀었습니다
+Unpacking was cancelled.	압축 풀기를 취소했습니다.
+Another ZIP is being unpacked. Try again when it is done.	다른 ZIP을 푸는 중입니다. 끝난 뒤에 다시 해보세요.
+The connection to the computer was lost.	서버컴과 연결이 끊겼습니다.
+This is not a folder: {}	폴더가 아닙니다: {}
+A folder cannot be moved into itself: {}	폴더를 자기 안으로 옮길 수는 없습니다: {}
+Nothing was moved. Already there: {}	아무것도 옮기지 않았습니다. 그 폴더에 같은 이름이 있습니다: {}
+There is no permission to move this: {}	옮길 권한이 없습니다: {}
+This could not be moved: {}	옮기지 못했습니다: {}
+Moved before that: {}	그 전에 옮긴 것: {}개
+This ZIP is not safe: a file in it leads out of its folder.	안전하지 않은 ZIP입니다. 폴더 밖으로 나가는 파일이 들어 있습니다.
+This ZIP is empty.	빈 ZIP입니다.
+This ZIP is damaged, or it has a password.	손상됐거나 비밀번호가 걸린 ZIP입니다.
+There is not enough room on the disk of the computer. Unpacked, this needs {} MB.	서버컴 디스크에 자리가 부족합니다. 풀면 {} MB가 필요합니다.
+Nothing is selected.	선택한 것이 없습니다.
+Not everything could be read.	읽지 못한 파일이 있습니다.

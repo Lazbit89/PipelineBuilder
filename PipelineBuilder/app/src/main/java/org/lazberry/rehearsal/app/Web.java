@@ -73,11 +73,11 @@ final class Web {
 			}
 			return;
 		}
-		String name = URLEncoder.encode(file.name() + (file.folder() ? ".zip" : ""), StandardCharsets.UTF_8).replace("+", "%20");
+		String name = URLEncoder.encode(file.name(), StandardCharsets.UTF_8).replace("+", "%20");
 		exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
 		exchange.getResponseHeaders().set("Content-Disposition", "attachment; filename*=UTF-8''" + name);
 		exchange.getResponseHeaders().set("Cache-Control", "no-store");
-		exchange.sendResponseHeaders(200, file.folder() ? 0 : file.bytes() == 0 ? -1 : file.bytes());
+		exchange.sendResponseHeaders(200, file.zip() ? 0 : file.bytes() == 0 ? -1 : file.bytes());
 		try {
 			transfers.download(file, exchange.getResponseBody());
 		} catch (IOException e) {
@@ -122,7 +122,18 @@ final class Web {
 				transfers.upload(exchange.getRequestBody(), bytes, query(exchange, "id"), query(exchange, "path"), "true".equals(query(exchange, "replace")), "true".equals(query(exchange, "last")));
 				send(exchange, 200, "text/plain", "");
 			}
-			case "POST /ticket" -> send(exchange, 200, "text/plain", transfers.ticket(query(exchange, "id"), query(exchange, "path")));
+			case "POST /ticket" -> send(exchange, 200, "text/plain", transfers.ticket(new String(exchange.getRequestBody().readNBytes(8_000_000), StandardCharsets.UTF_8)));
+			case "POST /unzip" -> {
+				var process = transfers.unzip(query(exchange, "id"), query(exchange, "path"));
+				exchange.sendResponseHeaders(200, 0);
+				// Closing the page's request ends this, and with it the unpacking.
+				try (var from = process.getInputStream(); var to = exchange.getResponseBody()) {
+					byte[] part = new byte[1024];
+					for (int n; (n = from.read(part)) > 0; to.flush()) to.write(part, 0, n);
+				} finally {
+					process.destroy();
+				}
+			}
 			case "POST /connect" -> {
 				// In the body, since addresses with a password in them end up in logs.
 				var asked = new Gson().fromJson(new String(exchange.getRequestBody().readNBytes(10_000), StandardCharsets.UTF_8), Asked.class);

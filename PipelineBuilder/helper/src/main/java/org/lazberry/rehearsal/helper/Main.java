@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
 import java.nio.channels.Channels;
@@ -18,7 +19,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -29,14 +29,24 @@ import java.util.concurrent.TimeUnit;
  * serve FOLDER [--wait]  the helper; --wait takes over from a running one when that ends
  * connect FOLDER         joins its input and output to the helper, starting or replacing it first
  * receive FOLDER         takes files from its input: the length as 8 bytes, then the content; answers each with "file NAME"
- * send PATH              writes a file to its output, or a folder as a ZIP; PATH is in Base64
+ * send                   writes files to its output, one as it is, several or a folder as a ZIP; its input says which, as JSON
+ * unzip                  unpacks the ZIP that its input names, as JSON; says how far it is, then "done NAME" or "error WHY"
  * </pre>
  * They talk over a socket file in FOLDER, which only the user can open. No port is opened.
  */
 public final class Main {
 	public static void main(String[] args) throws Exception {
 		if (args[0].equals("send")) {
-			ServerFiles.send(Path.of(new String(Base64.getUrlDecoder().decode(args[1]), StandardCharsets.UTF_8)));
+			ServerFiles.send(asked(ServerFiles.Pack.class));
+			return;
+		}
+		if (args[0].equals("unzip")) {
+			var asked = asked(ServerFiles.Zipped.class);
+			try {
+				ServerFiles.unzip(Path.of(asked.zip()), Path.of(asked.into()), System.out);
+			} catch (IOException e) {
+				System.out.println("error " + (e.getMessage() != null && e.getMessage().contains("No space left") ? "The disk of the computer is full." : e.getMessage()));
+			}
 			return;
 		}
 		Path folder = Path.of(args[1]).toAbsolutePath().normalize();
@@ -44,6 +54,10 @@ public final class Main {
 		else if (args[0].equals("connect")) connect(folder);
 		else if (args[0].equals("receive")) ServerFiles.receive(folder, System.in, System.out);
 		else throw new IllegalArgumentException(args[0]);
+	}
+
+	private static <T> T asked(Class<T> what) throws IOException {
+		return new Gson().fromJson(new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)).readLine(), what);
 	}
 
 	/** The folder this program lies in, named after its contents. */

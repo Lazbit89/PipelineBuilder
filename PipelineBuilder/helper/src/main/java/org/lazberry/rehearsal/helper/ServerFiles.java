@@ -7,8 +7,10 @@ import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
@@ -23,11 +25,17 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
+import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /** The files in one server's folder. Nothing outside of it can be reached, not even through a link. */
@@ -41,7 +49,14 @@ final class ServerFiles {
 	/** @param time when the file was last changed, to notice if someone else changes it meanwhile */
 	record Text(String text, long time) {}
 
-	record Ready(String path, String name, boolean folder, long bytes) {}
+	/** @param path the real one; @param name what it is called in the list */
+	record Ready(String path, String name) {}
+
+	/** What a download needs to know. @param bytes of the one file, when there is no ZIP to make */
+	record Pack(String name, boolean zip, long bytes, List<Ready> files) {}
+
+	/** @param into the real folder that the ZIP is in */
+	record Zipped(String zip, String into) {}
 
 	private static final int MOST = 1 << 20;
 	private final Path root;
@@ -153,9 +168,41 @@ final class ServerFiles {
 		return name;
 	}
 
+	/** All or nothing, except when the disk itself fails halfway. Nothing is replaced. */
+	void move(List<String> paths, String to) throws IOException {
+		Path into = real(to);
+		if (!Files.isDirectory(into)) throw new IOException("This is not a folder: " + to);
+		var files = new ArrayList<Path>();
+		var taken = new ArrayList<String>();
+		for (String path : paths) {
+			Path file = one(path);
+			String name = file.getFileName().toString();
+			if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) throw new IOException("This file is no longer there: " + path);
+			if (into.startsWith(file.getParent().toRealPath().resolve(name))) throw new IOException("A folder cannot be moved into itself: " + name);
+			if (Files.exists(into.resolve(name), LinkOption.NOFOLLOW_LINKS)) taken.add(name);
+			files.add(file);
+		}
+		if (!taken.isEmpty()) throw new IOException("Nothing was moved. Already there: " + String.join(", ", taken.subList(0, Math.min(6, taken.size()))) + (taken.size() > 6 ? " …" : ""));
+		int moved = 0;
+		try {
+			for (Path file : files) {
+				Files.move(file, into.resolve(file.getFileName()));
+				moved++;
+			}
+		} catch (FileSystemException e) {
+			throw new IOException((e instanceof AccessDeniedException ? "There is no permission to move this: " : "This could not be moved: ") + files.get(moved).getFileName() + "\nMoved before that: " + moved);
+		}
+	}
+
+	void delete(List<String> paths) throws IOException {
+		var files = new ArrayList<Path>();
+		for (String path : paths) files.add(one(path));
+		for (Path file : files) remove(file);
+	}
+
 	/** Links are removed, not what they lead to. */
-	void delete(String path) throws IOException {
-		Files.walkFileTree(one(path), new SimpleFileVisitor<>() {
+	private static void remove(Path start) throws IOException {
+		Files.walkFileTree(start, new SimpleFileVisitor<>() {
 			@Override
 			public FileVisitResult visitFile(Path file, BasicFileAttributes at) throws IOException {
 				Files.delete(file);
@@ -252,12 +299,101 @@ final class ServerFiles {
 		}
 	}
 
-	/** What a download needs to know. */
-	Ready path(String path) throws IOException {
+	Pack pack(List<String> paths) throws IOException {
+		var files = new ArrayList<Ready>();
+		for (String path : paths) {
+			Path file = real(path);
+			if (!Files.isReadable(file)) throw new IOException("There is no permission to read this.");
+			files.add(new Ready(file.toString(), (file.equals(root) ? root : inside(path)).getFileName().toString()));
+		}
+		Path first = Path.of(files.getFirst().path);
+		boolean zip = files.size() > 1 || Files.isDirectory(first);
+		String name = files.size() > 1 ? inside(paths.getFirst()).getParent().getFileName().toString() : files.getFirst().name;
+		return new Pack(zip ? name + ".zip" : name, zip, Files.size(first), files);
+	}
+
+	Zipped zipped(String path) throws IOException {
 		Path file = real(path);
-		if (!Files.isReadable(file)) throw new IOException("There is no permission to read this.");
-		String name = file.equals(root) ? root.getFileName().toString() : inside(path).getFileName().toString();
-		return new Ready(file.toString(), name, Files.isDirectory(file), Files.size(file));
+		if (!Files.isRegularFile(file)) throw new IOException("This is not a file.");
+		return new Zipped(file.toString(), one(path).getParent().toRealPath().toString());
+	}
+
+	/**
+	 * Unpacks next to the ZIP into a new folder, so nothing that is there is touched. The folder appears once it is complete.
+	 * Says "N" for each percent, and "done NAME" at the end. Stops when nobody listens any more.
+	 */
+	static void unzip(Path file, Path into, PrintStream said) throws IOException {
+		Path part = into.resolve("." + UUID.randomUUID() + ".unzip");
+		try (var zip = open(file)) {
+			var places = new LinkedHashMap<ZipEntry, List<String>>();
+			var tops = new HashSet<String>();
+			long all = 0, done = 0, told = 0;
+			for (var entry : Collections.list(zip.entries())) {
+				var place = new ArrayList<String>();
+				for (String name : entry.getName().replace('\\', '/').split("/")) {
+					if (name.isEmpty() || name.equals(".")) continue;
+					if (name.equals("..")) throw new IOException("This ZIP is not safe: a file in it leads out of its folder.");
+					place.add(name(name));
+				}
+				if (place.isEmpty()) continue;
+				places.put(entry, place);
+				tops.add(place.size() > 1 || entry.isDirectory() ? place.getFirst() : "");
+				all += Math.max(0, entry.getSize());
+			}
+			if (places.isEmpty()) throw new IOException("This ZIP is empty.");
+			// A running server must still be able to save.
+			if (Files.getFileStore(into).getUsableSpace() - all < 1L << 30) throw new IOException("There is not enough room on the disk of the computer. Unpacked, this needs " + (all >> 20) + " MB.");
+			boolean own = tops.size() == 1 && !tops.contains(""); // it brings its folder along
+			Files.createDirectory(part);
+			byte[] bytes = new byte[1 << 16];
+			for (var each : places.entrySet()) {
+				var entry = each.getKey();
+				Path to = part;
+				for (String name : own ? each.getValue().subList(1, each.getValue().size()) : each.getValue()) to = to.resolve(name);
+				if (entry.isDirectory() || to.equals(part)) {
+					Files.createDirectories(to);
+					continue;
+				}
+				Files.createDirectories(to.getParent());
+				var sum = new CRC32();
+				try (var in = zip.getInputStream(entry); var out = Files.newOutputStream(to)) {
+					for (int n; (n = in.read(bytes)) > 0; ) {
+						out.write(bytes, 0, n);
+						sum.update(bytes, 0, n);
+						if ((done += n) > all) throw new ZipException();
+						if (System.nanoTime() - told < 200_000_000) continue;
+						told = System.nanoTime();
+						said.println(done * 100 / all);
+						if (said.checkError()) throw new IOException("Cancelled.");
+					}
+				}
+				if (sum.getValue() != entry.getCrc()) throw new ZipException();
+				if (entry.getTime() > 0) Files.setLastModifiedTime(to, FileTime.fromMillis(entry.getTime()));
+			}
+			String name = own ? tops.iterator().next() : file.getFileName().toString().replaceFirst("(?i)\\.zip$", ""), free = name;
+			for (int i = 2; Files.exists(into.resolve(free), LinkOption.NOFOLLOW_LINKS); i++) free = name + " " + i;
+			Files.move(part, into.resolve(free), StandardCopyOption.ATOMIC_MOVE);
+			said.println("done " + free);
+		} catch (ZipException e) {
+			throw damaged();
+		} catch (AccessDeniedException e) {
+			throw new IOException("There is no permission to put files into this folder.");
+		} finally {
+			if (Files.exists(part)) remove(part);
+		}
+	}
+
+	private static IOException damaged() { return new IOException("This ZIP is damaged, or it has a password."); }
+
+	/** Windows in Korean writes names the old way into ZIPs. */
+	private static ZipFile open(Path file) throws IOException {
+		for (String names : List.of("UTF-8", "MS949"))
+			try {
+				return new ZipFile(file.toFile(), Charset.forName(names));
+			} catch (ZipException e) {
+				// The next one, if there is one.
+			}
+		throw damaged();
 	}
 
 	static void receive(Path folder, InputStream from, PrintStream answers) throws IOException {
@@ -292,19 +428,24 @@ final class ServerFiles {
 		}
 	}
 
-	static void send(Path start) throws IOException {
+	static void send(Pack pack) throws IOException {
 		try (var out = new BufferedOutputStream(new FileOutputStream(FileDescriptor.out), 1 << 16)) {
-			if (Files.isDirectory(start)) zip(start, out);
-			else Files.copy(start, out);
+			if (pack.zip) zip(pack.files, out);
+			else Files.copy(Path.of(pack.files.getFirst().path), out);
 		}
 	}
 
 	/** Links are left out: they may lead anywhere. */
-	static void zip(Path start, java.io.OutputStream to) throws IOException {
+	static void zip(List<Ready> files, OutputStream to) throws IOException {
 		var zip = new ZipOutputStream(to);
 		zip.setLevel(Deflater.BEST_SPEED);
+		for (var file : files) zip(Path.of(file.path), file.name, zip);
+		zip.finish();
+	}
+
+	private static void zip(Path start, String called, ZipOutputStream zip) throws IOException {
 		Files.walkFileTree(start, new SimpleFileVisitor<>() {
-			private String name(Path file) { return start.getParent().relativize(file).toString().replace('\\', '/'); }
+			private String name(Path file) { return file.equals(start) ? called : called + "/" + start.relativize(file).toString().replace('\\', '/'); }
 
 			@Override
 			public FileVisitResult preVisitDirectory(Path folder, BasicFileAttributes at) throws IOException {
@@ -332,6 +473,5 @@ final class ServerFiles {
 				throw e;
 			}
 		});
-		zip.finish();
 	}
 }
