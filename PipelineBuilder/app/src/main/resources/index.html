@@ -482,7 +482,7 @@ function live(){
  const s=Math.max(0,Math.floor((Date.now()-state.startedAt)/1000));$('#clock').textContent=`${Math.floor(s/60)} min ${s%60} s`;
  const text=state.log.join('\n');if(!boot||text==lastLog)return;lastLog=text;
  const log=$('.log'),list=$('.list'),end=e=>e.scrollHeight-e.scrollTop-e.clientHeight<40,follow=[log,list].filter(end);
- log.innerHTML=state.log.map(x=>{const c=/ (WARN|ERROR|FATAL)\]/.exec(x);return `<span class="${c?c[1]=='WARN'?'warn':'bad':/^\s+(at |\.\.\. )/.test(x)?'t':''}">${c?esc(x):esc(x.trimStart().replace(/ ~?\[\?:\?\]$/,'')).replace(/([.\/$])(?=\w)/g,'$1<wbr>').replace('(','<wbr>(')||' '}</span>`}).join('');const had=list.querySelectorAll('svg').length;list.innerHTML=state.enabled.map(n=>`<li>${icon('c')}${esc(n)}</li>`).join('')||'<li style="color:var(--dim)">Loading plugins</li>';
+ log.innerHTML=state.log.map(x=>{const c=/ (WARN|ERROR|FATAL)\]/.exec(x);return `<span class="${c?c[1]=='WARN'?'warn':'bad':/^\s+(at |\.\.\. )/.test(x)?'t':''}">${c?esc(x):breaks(esc(x.trimStart().replace(/ ~?\[\?:\?\]$/,'')))||' '}</span>`}).join('');const had=list.querySelectorAll('svg').length;list.innerHTML=state.enabled.map(n=>`<li>${icon('c')}${esc(n)}</li>`).join('')||'<li style="color:var(--dim)">Loading plugins</li>';
  if(!still())[...list.children].slice(had).forEach((e,i)=>e.animate([{opacity:0,transform:'translateX(-8px)'},{}],{duration:260,delay:Math.min(i,12)*30,easing:'ease-out',fill:'backwards'}));
  follow.forEach(e=>e.scrollTop=e.scrollHeight)}
 /** Whether the chosen JAR can load on this server. Asked anew each time the page is drawn, since the server's plugins may have changed. */
@@ -589,11 +589,13 @@ function addLine(raw,log){const t=raw.replace(/\x1b\[[\d;]*m/g,'').replace(/\r$/
  const near=p.row&&(p.row.isConnected||p.row.parentNode)&&Math.abs(seconds(time)-seconds(p.at.end))<300;
  if(near){p.at.n++;p.at.end=time;count(p.at);book.last={level,repeat:true,more:[]};return}
  const e={...show1(time,name,kindOf(level,text),text,log,source),level,key,n:1,end:time,more:[]};e.row.dataset.key=key;e.row.classList.toggle('mute',quiet(key));p.row=e.row;p.at=book.last=e}
+/** Lets a stack trace line break between names, not inside them. */
+const breaks=html=>html.replace(/([.\/$])(?=\w)/g,'$1<wbr>').replace('(','<wbr>(');
 const seconds=t=>t.split(':').reduce((a,b)=>a*60+ +b,0),count=e=>e.row.querySelector('.n').textContent='×'+e.n+(e.end?' '+tr('until {}').replace('{}',e.end):'');
 const ROW=document.createElement('template');ROW.innerHTML='<div><time></time><span class="s"></span><div><span class="m"></span><span class="more"></span></div><span class="n"></span><div class="t"></div></div>';
 function show1(time,name,kind,text,log,source=''){const row=ROW.content.firstChild.cloneNode(true),[t,s,d]=row.children,m=d.firstChild;row.className='r '+kind;t.textContent=time;s.title=source;s.textContent=name;m.textContent=text;if(/p$/.test(kind)){m.setAttribute('role','button');m.tabIndex=0;m.setAttribute('aria-expanded',false)}log.append(row);return{row}}
 /** Puts in the lines that came since the entry was drawn. */
-function finish(e){if(!e||!e.stale)return;e.stale=false;while(e.more.length&&!e.more.at(-1).trim())e.more.pop();e.row.querySelector('.t').innerHTML=e.more.map(l=>l.replace(/ ~?\[\?:\?\]$/,'')).map(l=>{const t=/^\s*(at (?!.*\.jar\/\/)|\.\.\. \d)/.test(l)?'i':/^\s*at /.test(l)?'u':'b';return `<${t}${t=='b'&&!/^\s*(Caused by|Suppressed): /.test(l)?' class="in"':''}>${esc(l.trimStart()).replace('(','<wbr>(')}\n</${t}>`}).join('');e.row.querySelector('.more').textContent=tr(`${e.more.length} more lines`);
+function finish(e){if(!e||!e.stale)return;e.stale=false;while(e.more.length&&!e.more.at(-1).trim())e.more.pop();e.row.querySelector('.t').innerHTML=e.more.map(l=>l.replace(/ ~?\[\?:\?\]$/,'')).map(l=>{const t=/^\s*(at (?!.*\.jar\/\/)|\.\.\. \d)/.test(l)?'i':/^\s*at /.test(l)?'u':'b';return `<${t}${t=='b'&&!/^\s*(Caused by|Suppressed): /.test(l)?' class="in"':''}>${t=='b'?esc(l.trimStart()):breaks(esc(l.trimStart()))}\n</${t}>`}).join('');e.row.querySelector('.more').textContent=tr(`${e.more.length} more lines`);
  if(e.level=='I'&&e.more.length>8){e.row.classList.add('long');const m=e.row.querySelector('.m');m.setAttribute('role','button');m.tabIndex=0;m.setAttribute('aria-expanded',e.row.classList.contains('open'))}}
 function print(c){if(!c||view!='srv'&&!$('.console .log'))return;const log=$('.log'),end=atEnd(log);if(c.reset){log.textContent='';book={last:null,problems:new Map()}}from=c.next;if(!c.text){if(c.reset)problems();return}
  const more=document.createDocumentFragment();for(const raw of c.text.replace(/\n$/,'').split('\n')){const e=book.last;addLine(raw,more);if(book.last!=e)finish(e)}finish(book.last);
@@ -619,7 +621,10 @@ const marks=window.Highlight&&new Highlight;if(marks)CSS.highlights.set('sought'
 function seek(rows,more){const q=($('#seek')?.value||'').toLowerCase();$('.log').classList.toggle('sought',!!q);if(!more)marks?.clear();
  for(const r of rows){const hit=!q||r.textContent.toLowerCase().includes(q);r.classList.toggle('miss',!hit);if(q.length<2||!hit||!marks)continue; // a single letter is nearly everywhere
  
-  for(const w=document.createTreeWalker(r,4);w.nextNode();){const n=w.currentNode,t=n.data.toLowerCase();for(let i=t.indexOf(q);i>=0;i=t.indexOf(q,i+q.length))marks.add(new StaticRange({startContainer:n,startOffset:i,endContainer:n,endOffset:i+q.length}))}}
+  // a find can run over several text nodes, because a trace is cut where it may break
+  const nodes=[];let t='';for(const w=document.createTreeWalker(r,4);w.nextNode();){nodes.push([t.length,w.currentNode]);t+=w.currentNode.data}t=t.toLowerCase();let k=0;
+  const spot=(i,last)=>{while(k+1<nodes.length&&nodes[k+1][0]<(last?i:i+1))k++;return[nodes[k][1],i-nodes[k][0]]};
+  for(let i=t.indexOf(q);i>=0;i=t.indexOf(q,i+q.length)){const[a,from]=spot(i),[b,to]=spot(i+q.length,true);marks.add(new StaticRange({startContainer:a,startOffset:from,endContainer:b,endOffset:to}))}}
  hits()}
 /** How many lines the search left, among the ones that are shown. */
 function hits(){if(!$('#hits'))return;const k=$('.log').dataset.only||'',n=$('#seek').value?$('.log').querySelectorAll((k=='j'?':is(.j,.k)':k?'.'+(k=='n'?'new':k):'')+'.r:not(.miss,.W.mute)').length:-1;say('#hits',n<0?'':tr(n==1?'1 line':`${n} lines`))}
