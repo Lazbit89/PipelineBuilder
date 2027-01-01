@@ -377,15 +377,15 @@ Remove it from the list? The files of the server stay as they are.	목록에서 
 Start again after a crash	갑자기 꺼지면 다시 켜기
 Gives up and tells you after 3 crashes within 10 minutes. A server you stopped yourself stays off.	10분 안에 3번 꺼지면 멈추고 알려줍니다. 직접 끈 서버는 다시 켜지 않습니다.
 Player restore	플레이어 복구
-Saves players every 10 minutes, and when they leave or die. In the game, /restore <player> takes them back to the time you choose. Paper and Purpur only.	10분마다, 그리고 나가거나 죽을 때 저장합니다. 게임에서 /복구 닉네임을 쓰면 원하는 시각으로 되돌립니다. Paper와 Purpur에서만 됩니다.
+Saves players every 10 minutes, and when they leave or die. In the game, /restore <player> takes them back to the time you choose.	10분마다, 그리고 나가거나 죽을 때 저장합니다. 게임에서 /복구 닉네임을 쓰면 원하는 시각으로 되돌립니다.
 Automatic backups	자동 백업
 Backs up worlds, plugins and settings every 6 hours and keeps the latest 7. Once it is on, change the times and restore on the Backups tab. Databases are not included.	월드, 플러그인, 설정을 6시간마다 백업하고 최근 7개를 남깁니다. 켜면 백업 탭에서 간격을 바꾸고 되돌릴 수 있습니다. DB는 들어가지 않습니다.
 Performance monitor	성능 감시
-Records TPS, CPU, memory and the plugins that caused lag, and shows them on the Performance tab. Kept for 14 days. Paper and Purpur only.	TPS, CPU, 메모리와 렉을 일으킨 플러그인을 기록해 성능 탭에서 보여줍니다. 14일 동안 보관합니다. Paper와 Purpur에서만 됩니다.
+Records TPS, CPU, memory and the plugins that caused lag, and shows them on the Performance tab. Kept for 14 days.	TPS, CPU, 메모리와 렉을 일으킨 플러그인을 기록해 성능 탭에서 보여줍니다. 14일 동안 보관합니다.
 Inventory view	인벤토리 보기
-In the game, /inventory <player> shows the inventory and ender chest of someone online, live. You can look but not change anything. Paper and Purpur only.	게임에서 /인벤토리 닉네임을 쓰면 접속자의 인벤토리와 엔더 상자를 실시간으로 봅니다. 보기만 하고 바꾸지 못합니다. Paper와 Purpur에서만 됩니다.
+In the game, /inventory <player> shows the inventory and ender chest of someone online, live. You can look but not change anything.	게임에서 /인벤토리 닉네임을 쓰면 접속자의 인벤토리와 엔더 상자를 실시간으로 봅니다. 보기만 하고 바꾸지 못합니다.
 Player management	접속자 관리
-In the game, /manage <player> kicks, bans for a time, unbans, and shows the history. Applies to this server only. Paper and Purpur only.	게임에서 /관리 닉네임을 쓰면 추방, 기간 밴, 밴 해제를 하고 그 기록을 봅니다. 이 서버에만 적용됩니다. Paper와 Purpur에서만 됩니다.
+In the game, /manage <player> kicks, bans for a time, unbans, and shows the history. Applies to this server only.	게임에서 /관리 닉네임을 쓰면 추방, 기간 밴, 밴 해제를 하고 그 기록을 봅니다. 이 서버에만 적용됩니다.
 {#}m	{#}분
 {#}h {#}m	{#}시간 {#}분
 {#}d {#}h	{#}일 {#}시간
@@ -469,7 +469,7 @@ Recording starts after a restart of the server.	서버를 재시작하면 기록
 No data from the last hour	최근 1시간의 기록이 없습니다
 Show 24 hours	24시간 보기
 Period	기간
-TPS {} · average tick {} ms · longest tick {} ms	TPS {} · 틱 평균 {} ms · 가장 긴 틱 {} ms
+TPS {}, longest tick {} ms	TPS {}, 가장 긴 틱 {} ms
 No data from this period	이 기간의 기록이 없습니다
 Threads that used the most CPU: {}	CPU를 많이 쓴 스레드: {}
 1 hour	1시간
@@ -477,7 +477,7 @@ Threads that used the most CPU: {}	CPU를 많이 쓴 스레드: {}
 7 days	7일
 No tick took longer than 0.2 seconds in this period.	이 기간에 0.2초 넘게 걸린 틱이 없습니다.
 Lag	렉 기록
-{} · stuck for {} s	{} · {}초 멈춤
+{}, stuck for {} s	{}, {}초 멈춤
 The server itself	서버 자체
 What it was doing	그때 하던 일
 The server itself was busy, not a plugin.	플러그인이 아니라 서버가 하던 일입니다.
@@ -789,7 +789,7 @@ Someone clicks in an inventory	인벤토리에서 클릭할 때
 Looking up the newest versions	최신 버전을 확인하는 중
 No plugin was found in this project	이 프로젝트에서 플러그인을 찾지 못했습니다
 The app looks for a plugin.yml or paper-plugin.yml in src/main/resources.	src/main/resources 안의 plugin.yml이나 paper-plugin.yml을 찾습니다.
-In this project	이 프로젝트에 있는 것
+In this project	들어 있음
 Only named in plugin.yml	plugin.yml에 이름만 있음
 Another library	다른 라이브러리
 By its Maven address	Maven 주소로 추가합니다
@@ -885,3 +885,6 @@ Where the server gets it from	서버에서 쓰는 방법
 A plugin on the server has it	서버의 플러그인이 갖고 있음
 It goes into my JAR	내 JAR에 넣기
 Rehearse on	리허설할 서버
+Show the rehearsal	리허설 결과
+Press the bin next to a library to see what removing it changes.	라이브러리 옆 휴지통을 누르면 뺐을 때 바뀌는 내용이 나옵니다.
+Remove	빼기

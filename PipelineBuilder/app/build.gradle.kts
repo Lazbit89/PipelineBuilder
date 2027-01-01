@@ -33,7 +33,7 @@ tasks {
             delete(out)
             commandLine(jdk.get().metadata.installationPath.file("bin/jpackage").asFile.path, "--type", "app-image", "--name", "PipelineBuilder", "--icon", file("icon.ico").path,
                 "--input", install.get().destinationDir.resolve("lib").path, "--main-jar", "app.jar", "--main-class", application.mainClass.get(),
-                "--add-modules", "java.base,java.desktop,java.sql,jdk.httpserver", "--dest", out.get().asFile.path)
+                "--add-modules", "java.base,java.compiler,java.desktop,java.net.http,java.sql,jdk.crypto.ec,jdk.httpserver", "--dest", out.get().asFile.path)
         }
     }
 }
