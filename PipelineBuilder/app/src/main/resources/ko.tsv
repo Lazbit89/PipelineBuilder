@@ -429,7 +429,8 @@ If Velocity uses this server, change its address in velocity.toml too	Velocity�
 Change only what you know. Another level-name starts another world. Passwords are not shown here.	뜻을 아는 것만 바꾸세요. level-name을 바꾸면 다른 월드로 켜집니다. 비밀번호는 여기에 나오지 않습니다.
 Start the server once to see the other settings.	서버를 한 번 켜면 나머지 설정도 나옵니다.
 Save	저장
-Nothing has changed.	바뀐 것이 없습니다.
+1 change	바뀐 설정 1개
+{#} changes	바뀐 설정 {#}개
 Saved. Takes effect at the next start.	저장했습니다. 다음에 켤 때 적용됩니다.
 Saved. Takes effect after a restart.	저장했습니다. 서버를 재시작하면 적용됩니다.
 Status	상태
@@ -441,6 +442,8 @@ Loading the backups	백업 목록을 불러오는 중
 Restoring a backup	백업을 되돌리는 중
 Backing up ({} saved)	백업하는 중 ({} 저장함)
 Last backup: {}	마지막 백업: {}
+Last backup	마지막 백업
+Backing up	백업하는 중
 There are no backups yet	아직 백업이 없습니다
 Every	간격
 Keep	남길 개수
