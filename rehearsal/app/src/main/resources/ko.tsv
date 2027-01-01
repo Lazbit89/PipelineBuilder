@@ -712,3 +712,4 @@ There is a folder with this name: {}	같은 이름의 폴더가 있습니다: {}
 The running server would overwrite this file. Use the settings tab, or stop the server first.	켜진 서버가 이 파일을 다시 덮어씁니다. 설정 탭에서 바꾸거나 서버를 먼저 끄세요.
 The disk of the computer is full.	서버컴의 디스크가 가득 찼습니다.
 The file did not arrive.	파일이 도착하지 않았습니다.
+Parent folder	상위 폴더
