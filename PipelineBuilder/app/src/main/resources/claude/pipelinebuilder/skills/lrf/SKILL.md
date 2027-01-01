@@ -58,7 +58,7 @@ public final class CoinsCommand extends CommandGroup { // players only; args[0] 
 | a class LRF should make | `@Components`. `@Listeners`, `@Commands` or `@Task` alone is enough too |
 | a class it must leave alone | `@ConsumableClass`: data, records, windows made per player |
 | several constructors | `@Inject` on the one to use. With one constructor it is not needed |
-| one class behind an interface | ask for the interface. With several: ask for the class, or `DependencyContainer.getBeans(Type.class)` in `init()` |
+| an interface | LRF never injects one: ask for the class itself. All classes that implement it: `DependencyContainer.getBeans(Type.class)` in `init()` |
 | repeated work | `@Schedule(period, delay, async)` in ticks. `@Task` with `Tasks` only to start and stop by hand |
 | order | rarely needed: a class starts after the ones in its constructor and stops before them. `@Priority(InitiatePriority.FAST)` on the class: first to start, last to stop |
 | only on some servers | `@Components.Include(type = ServerType.LOBBY)` or `(server = "skyblock")`, `@Components.Exclude`; the name is `server-type` in config.yml, default `main` |
