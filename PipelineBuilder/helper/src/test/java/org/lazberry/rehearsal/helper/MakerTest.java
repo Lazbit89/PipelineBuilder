@@ -15,6 +15,9 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
+import java.util.jar.JarOutputStream;
+import java.util.zip.ZipEntry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -48,7 +51,7 @@ class MakerTest {
 	@Test
 	void fetchesAndBuilds() throws Exception {
 		byte[] jar = "not really a jar".getBytes();
-		var hash = new String[] {HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(jar))};
+		var hash = new String[] {HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(jar)), HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(jar))};
 		var web = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 		var api = URI.create("http://127.0.0.1:" + web.getAddress().getPort() + "/projects/");
 		web.createContext("/", exchange -> {
@@ -58,22 +61,25 @@ class MakerTest {
 				case "/projects/paper/versions/1.21.11" -> "{\"version\":{\"java\":{\"version\":{\"minimum\":21}}}}".getBytes();
 				case "/projects/paper/versions/26.4.1/builds/latest" -> "{\"channel\":\"BETA\"}".getBytes();
 				case "/projects/paper/versions/1.21.11/builds/latest" -> ("{\"channel\":\"STABLE\",\"downloads\":{\"server:default\":{\"size\":" + jar.length + ",\"url\":\"" + api.resolve("/jar") + "\",\"checksums\":{\"sha256\":\"" + hash[0] + "\"}}}}").getBytes();
-				default -> jar;
+				case "/purpur/" -> "{\"metadata\":{\"current\":\"1.21.11\"},\"versions\":[\"1.19.4\",\"1.21.11\",\"26.4.1\"]}".getBytes();
+				case "/purpur/1.21.11/latest" -> ("{\"build\":\"2568\",\"md5\":\"" + hash[1] + "\"}").getBytes();
+				case "/jar", "/purpur/1.21.11/2568/download" -> jar;
+				default -> null; // Folia's site is down
 			};
-			exchange.sendResponseHeaders(200, body.length);
-			exchange.getResponseBody().write(body);
+			exchange.sendResponseHeaders(body == null ? 404 : 200, body == null ? -1 : body.length);
+			if (body != null) exchange.getResponseBody().write(body);
 			exchange.close();
 		});
 		web.start();
 		try {
-			var maker = new Maker(api);
-			assertEquals(List.of("26.4.1", "1.21.11"), maker.versions().get("paper"));
-			assertEquals(List.of("4.4.2"), maker.versions().get("velocity"));
+			var maker = new Maker(api, api.resolve("/purpur/"));
+			var offers = maker.offers();
+			var game = new Maker.Offer(List.of("26.4.1", "1.21.11"), "1.21.11");
+			assertEquals(Map.of("paper", game, "purpur", game, "velocity", new Maker.Offer(List.of("4.4.2"), null)), offers);
 
 			var order = Maker.Order.read(request(folder.resolve("a/new")), 4096);
 			Path file = folder.resolve("download");
 			assertTrue(Maker.command(order, maker.fetch(order, file, percent -> {})).endsWith("java -Xms2G -Xmx2G -jar server.jar nogui"));
-			assertEquals("1.21.11", maker.stable(List.of("26.4.1", "1.21.11")));
 			Maker.build(order, file);
 			assertArrayEquals(jar, Files.readAllBytes(order.folder().resolve("server.jar")));
 			assertEquals(25570, GameServer.address(order.folder()).getPort());
@@ -90,6 +96,17 @@ class MakerTest {
 			assertTrue(assertThrows(IOException.class, () -> helper.answer(create)).getMessage().contains("folder of another server"));
 			create.addProperty("folder", folder.resolve("second").toString());
 			assertTrue(assertThrows(IOException.class, () -> helper.answer(create)).getMessage().contains("already uses this port"));
+
+			var purpur = request(folder.resolve("purpur"));
+			purpur.addProperty("kind", "purpur");
+			purpur.addProperty("op", "create");
+			purpur.addProperty("port", 25572);
+			assertNull(make(helper, purpur).making().problem());
+			assertArrayEquals(jar, Files.readAllBytes(folder.resolve("purpur/server.jar")));
+			hash[1] = "0".repeat(32);
+			purpur.addProperty("port", 25573);
+			purpur.addProperty("folder", folder.resolve("purpur2").toString());
+			assertTrue(make(helper, purpur).making().problem().contains("differs"));
 
 			hash[0] = "0".repeat(64);
 			create.addProperty("port", 25571);
@@ -114,6 +131,24 @@ class MakerTest {
 			Thread.sleep(50);
 		}
 		return fail("not finished");
+	}
+
+	@Test
+	void knowsWhereOurPluginsRun() throws Exception {
+		assertNull(problemOn("1.21.11/paper-1.21.11.jar"));
+		assertNull(problemOn("1.21.11/purpur-1.21.11.jar"));
+		assertNull(problemOn("no such thing"));
+		assertTrue(problemOn("1.21.11/folia-1.21.11.jar").contains("Folia"));
+		assertTrue(problemOn("1.21.11/spigot-1.21.11-R0.1-SNAPSHOT.jar").contains("based on"));
+		assertTrue(problemOn("1.21.11/server-1.21.11.jar").contains("based on"));
+	}
+
+	private String problemOn(String software) throws Exception {
+		try (var out = new JarOutputStream(Files.newOutputStream(folder.resolve("server.jar")))) {
+			out.putNextEntry(new ZipEntry("META-INF/versions.list"));
+			out.write(("0abc\t1.21.11\t" + software + "\n").getBytes());
+		}
+		return Helper.notLikePaper(new GameServer.Entry("1", "x", folder.toString(), "java -Xmx1G -jar server.jar nogui", "stop", false, 0, 0));
 	}
 
 	@Test

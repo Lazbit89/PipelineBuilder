@@ -71,7 +71,7 @@ final class Finder {
 			for (Path jar : jars) {
 				String name = jar.getFileName().toString();
 				if (!runnable(jar) || name.matches(".*\\s.*")) continue;
-				boolean likely = name.toLowerCase().matches(".*(paper|purpur|folia|spigot|velocity|server).*");
+				boolean likely = name.toLowerCase().matches(".*(paper|purpur|folia|leaf|pufferfish|spigot|velocity|server).*");
 				if (best == null || likely) best = name;
 			}
 		}

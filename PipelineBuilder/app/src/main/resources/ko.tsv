@@ -78,7 +78,7 @@ This version needs Java {} or newer. Install it on the computer, then try again.
 The downloaded file differs from the official one. Try again.	받은 파일이 공식 파일과 다릅니다. 다시 만들어 주세요.
 The computer could not reach {}. Check its internet connection.	서버컴에서 {}에 연결하지 못했습니다. 인터넷 연결을 확인하세요.
 {} does not have the file ({}).	{}에서 파일을 찾지 못했습니다 ({}).
-This feature only works on Paper servers.	이 기능은 Paper 서버에서만 쓸 수 있습니다.
+This feature only works on Paper and Purpur servers.	이 기능은 Paper와 Purpur 서버에서만 쓸 수 있습니다.
 This cannot be used together with a plugin that syncs inventories: {}	인벤토리를 동기화하는 플러그인과 함께 쓸 수 없습니다: {}
 Only HuskSync is supported.	HuskSync만 지원합니다.
 Put the password into the environment variable {} and run it again.	환경 변수 {}에 비밀번호를 넣고 실행하세요.
@@ -384,15 +384,15 @@ Remove it from the list? The files of the server stay as they are.	목록에서 
 Start again after a crash	갑자기 꺼지면 다시 켜기
 Gives up and tells you after 3 crashes within 10 minutes. A server you stopped yourself stays off.	10분 안에 3번 꺼지면 멈추고 알려줍니다. 직접 끈 서버는 다시 켜지 않습니다.
 Player restore	플레이어 복구
-Saves players every 10 minutes, and when they leave or die. In the game, /restore <player> takes them back to the time you choose. Paper servers only.	10분마다, 그리고 나가거나 죽을 때 저장합니다. 게임에서 /복구 닉네임을 쓰면 원하는 시각으로 되돌립니다. Paper 서버에서만 됩니다.
+Saves players every 10 minutes, and when they leave or die. In the game, /restore <player> takes them back to the time you choose. Paper and Purpur only.	10분마다, 그리고 나가거나 죽을 때 저장합니다. 게임에서 /복구 닉네임을 쓰면 원하는 시각으로 되돌립니다. Paper와 Purpur에서만 됩니다.
 Automatic backups	자동 백업
 Backs up worlds, plugins and settings every 6 hours and keeps the latest 7. Once it is on, change the times and restore on the Backups tab. Databases are not included.	월드, 플러그인, 설정을 6시간마다 백업하고 최근 7개를 남깁니다. 켜면 백업 탭에서 간격을 바꾸고 되돌릴 수 있습니다. DB는 들어가지 않습니다.
 Performance monitor	성능 감시
-Records TPS, CPU, memory and the plugins that caused lag, and shows them on the Performance tab. Kept for 14 days. Paper servers only.	TPS, CPU, 메모리와 렉을 일으킨 플러그인을 기록해 성능 탭에서 보여줍니다. 14일 동안 보관합니다. Paper 서버에서만 됩니다.
+Records TPS, CPU, memory and the plugins that caused lag, and shows them on the Performance tab. Kept for 14 days. Paper and Purpur only.	TPS, CPU, 메모리와 렉을 일으킨 플러그인을 기록해 성능 탭에서 보여줍니다. 14일 동안 보관합니다. Paper와 Purpur에서만 됩니다.
 Inventory view	인벤토리 보기
-In the game, /inventory <player> shows the inventory and ender chest of someone online, live. You can look but not change anything. Paper servers only.	게임에서 /인벤토리 닉네임을 쓰면 접속자의 인벤토리와 엔더 상자를 실시간으로 봅니다. 보기만 하고 바꾸지 못합니다. Paper 서버에서만 됩니다.
+In the game, /inventory <player> shows the inventory and ender chest of someone online, live. You can look but not change anything. Paper and Purpur only.	게임에서 /인벤토리 닉네임을 쓰면 접속자의 인벤토리와 엔더 상자를 실시간으로 봅니다. 보기만 하고 바꾸지 못합니다. Paper와 Purpur에서만 됩니다.
 Player management	접속자 관리
-In the game, /manage <player> kicks, bans for a time, unbans, and shows the history. Applies to this server only. Paper servers only.	게임에서 /관리 닉네임을 쓰면 추방, 기간 밴, 밴 해제를 하고 그 기록을 봅니다. 이 서버에만 적용됩니다. Paper 서버에서만 됩니다.
+In the game, /manage <player> kicks, bans for a time, unbans, and shows the history. Applies to this server only. Paper and Purpur only.	게임에서 /관리 닉네임을 쓰면 추방, 기간 밴, 밴 해제를 하고 그 기록을 봅니다. 이 서버에만 적용됩니다. Paper와 Purpur에서만 됩니다.
 {#}m	{#}분
 {#}h {#}m	{#}시간 {#}분
 {#}d {#}h	{#}일 {#}시간
@@ -506,7 +506,12 @@ You can turn these on and off later in the settings of the server.	나중에 서
 I have read and agree to the	읽었고 동의합니다:
 Minecraft EULA	마인크래프트 EULA
 Create server	서버 만들기
-A normal server that runs plugins	플러그인을 쓰는 일반 서버
+The usual server for plugins	플러그인을 쓰는 일반 서버
+Paper with many more settings. Paper plugins run on it	Paper에 세부 설정을 많이 더한 서버. Paper 플러그인이 그대로 됩니다
+For hundreds of players at once. Only runs plugins made for it, and cannot be rehearsed yet	동시 접속 수백 명을 위한 서버. 전용 플러그인만 되고, 아직 리허설은 안 됩니다
+The site of this server does not answer	이 서버의 배포 사이트가 응답하지 않습니다
+This does not work on Folia yet. Folia only runs plugins that were made for it.	아직 Folia에서는 쓸 수 없습니다. Folia는 전용으로 만든 플러그인만 켭니다.
+This needs Paper or a server based on it, such as Purpur.	Paper나 Purpur처럼 Paper를 바탕으로 한 서버에서만 됩니다.
 A proxy that joins several servers	여러 서버를 하나로 잇는 프록시
 {} (trial)	{} (시험판)
 It will be created in {}	{} 안에 만듭니다
@@ -630,7 +635,7 @@ Errors and warnings	에러와 경고
 Code	코드
 Build log	빌드 로그
 Remove this project from the list? Its files stay as they are.	이 프로젝트를 목록에서 뺄까요? 파일은 그대로 남습니다.
-Connect a computer with a Paper server first.	먼저 Paper 서버가 있는 기기를 연결하세요.
+Connect a computer with a Paper or Purpur server first.	먼저 Paper나 Purpur 서버가 있는 기기를 연결하세요.
 This project has no Gradle wrapper. Run "gradle wrapper" in its folder once, then build again.	이 프로젝트에는 Gradle 래퍼가 없습니다. 프로젝트 폴더에서 "gradle wrapper"를 한 번 실행한 뒤 다시 빌드하세요.
 No Java on this computer can run Gradle {}. Install a JDK up to version {#}.	이 컴퓨터에 Gradle {}를 돌릴 수 있는 Java가 없습니다. {#} 이하 버전의 JDK를 설치하세요.
 There is no such folder: {}	그런 폴더가 없습니다: {}

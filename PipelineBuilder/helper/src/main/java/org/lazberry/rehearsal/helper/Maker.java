@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -19,24 +18,29 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
 
 /** Puts new servers together: the official jar and the first settings. */
 final class Maker {
-	/** What the user chose, checked. @param paper or else Velocity; the last three are for Paper only */
-	record Order(boolean paper, String name, Path folder, String version, int memoryGb, int port, int players, String mode, String world) {
+	/** What the user chose, checked. @param kind one of KINDS; the last three are not for Velocity */
+	record Order(String kind, String name, Path folder, String version, int memoryGb, int port, int players, String mode, String world) {
 		static Order read(JsonObject from, long totalMemoryMb) throws IOException {
-			boolean paper = Helper.text(from, "kind").equals("paper");
-			if (!paper && !Helper.text(from, "kind").equals("velocity")) throw new IOException("Choose a server type.");
-			if (paper && !Helper.text(from, "eula").equals("true")) throw new IOException("You have to agree to the Minecraft EULA to create a server.");
+			String kind = Helper.text(from, "kind");
+			if (!KINDS.contains(kind)) throw new IOException("Choose a server type.");
+			boolean game = !kind.equals("velocity");
+			if (game && !Helper.text(from, "eula").equals("true")) throw new IOException("You have to agree to the Minecraft EULA to create a server.");
 			String version = Helper.text(from, "version"), mode = Helper.text(from, "mode"), world = Helper.text(from, "world");
 			if (!RELEASE.matcher(version).matches()) throw new IOException("Choose a version.");
-			if (paper && (!Set.of("survival", "creative", "adventure").contains(mode) || !Set.of("normal", "flat").contains(world))) throw new IOException("Choose a game mode and a world.");
-			return new Order(paper, Helper.name(from), folder(Helper.text(from, "folder")), version,
+			if (game && (!Set.of("survival", "creative", "adventure").contains(mode) || !Set.of("normal", "flat").contains(world))) throw new IOException("Choose a game mode and a world.");
+			return new Order(kind, Helper.name(from), folder(Helper.text(from, "folder")), version,
 					number(from, "memory", "Memory (GB)", 1, (int) Math.max(1, totalMemoryMb >> 10)), number(from, "port", "Port", 1024, 65535),
-					paper ? number(from, "players", "Max players", 1, 10000) : 0, mode, world);
+					game ? number(from, "players", "Max players", 1, 10000) : 0, mode, world);
 		}
+
+		boolean proxy() { return kind.equals("velocity"); }
 
 		static int number(JsonObject from, String key, String name, int least, int most) throws IOException {
 			String text = Helper.text(from, key);
@@ -66,49 +70,95 @@ final class Maker {
 
 	static final URI PAPER_MC = URI.create("https://fill.papermc.io/v3/projects/");
 	private static final Pattern RELEASE = Pattern.compile("\\d+(\\.\\d+){1,2}");
-	private final URI api;
+	static final URI PURPUR_MC = URI.create("https://api.purpurmc.org/v2/purpur/");
+	static final List<String> KINDS = List.of("paper", "purpur", "folia", "velocity");
+	private final URI paperMc, purpurMc;
 
-	Maker(URI api) { this.api = api; }
+	Maker(URI paperMc, URI purpurMc) {
+		this.paperMc = paperMc;
+		this.purpurMc = purpurMc;
+	}
 
-	/** The newest first. Older Paper does not run on the Java that current versions need. */
-	Map<String, List<String>> versions() throws IOException { return Map.of("paper", versions("paper", 20), "velocity", versions("velocity", Integer.MAX_VALUE)); }
+	/** What there is of one kind. @param versions the newest first @param stable the newest one that is not a trial any more, or null */
+	record Offer(List<String> versions, String stable) {}
+
+	/** Without the kinds whose site does not answer, unless none does. */
+	Map<String, Offer> offers() throws IOException {
+		var offers = new ConcurrentHashMap<String, Offer>();
+		var failed = new ConcurrentLinkedQueue<IOException>();
+		KINDS.parallelStream().forEach(kind -> {
+			try {
+				offers.put(kind, offer(kind));
+			} catch (IOException e) {
+				failed.add(e);
+			}
+		});
+		if (offers.isEmpty()) throw failed.peek();
+		return offers;
+	}
+
+	/** Older game servers do not run on the Java that current versions need. */
+	private Offer offer(String kind) throws IOException {
+		if (kind.equals("purpur")) {
+			var all = ask(purpurMc, "");
+			var versions = new ArrayList<String>();
+			for (var version : all.getAsJsonArray("versions")) if (listed(version.getAsString(), 20)) versions.addFirst(version.getAsString());
+			return new Offer(versions, all.getAsJsonObject("metadata").get("current").getAsString());
+		}
+		var versions = versions(kind, kind.equals("velocity") ? Integer.MAX_VALUE : 20);
+		return new Offer(versions, kind.equals("velocity") ? null : stable(kind, versions));
+	}
 
 	/** @param minor of 1.x, the oldest to list */
+	private static boolean listed(String version, int minor) {
+		String[] parts = version.split("\\.");
+		return RELEASE.matcher(version).matches() && (Integer.parseInt(parts[0]) > 1 || Integer.parseInt(parts[1]) >= minor);
+	}
+
 	private List<String> versions(String project, int minor) throws IOException {
 		var versions = new ArrayList<String>();
-		for (var family : ask(project).getAsJsonObject("versions").entrySet())
-			for (var version : family.getValue().getAsJsonArray()) {
-				String[] parts = version.getAsString().split("\\.");
-				if (RELEASE.matcher(version.getAsString()).matches() && (Integer.parseInt(parts[0]) > 1 || Integer.parseInt(parts[1]) >= minor)) versions.add(version.getAsString());
-			}
+		for (var family : ask(paperMc, project).getAsJsonObject("versions").entrySet())
+			for (var version : family.getValue().getAsJsonArray()) if (listed(version.getAsString(), minor)) versions.add(version.getAsString());
 		return versions;
 	}
 
-	/** @return the newest Paper version that is not a trial one any more, or null */
-	String stable(List<String> versions) throws IOException {
+	private String stable(String project, List<String> versions) throws IOException {
 		for (String version : versions)
-			if (ask("paper/versions/" + version + "/builds/latest").get("channel").getAsString().equals("STABLE")) return version;
+			if (ask(paperMc, project + "/versions/" + version + "/builds/latest").get("channel").getAsString().equals("STABLE")) return version;
 		return null;
 	}
 
 	/** Fetches the jar to a file of ours. @return how to call the Java it needs */
 	String fetch(Order order, Path jar, IntConsumer percent) throws IOException {
-		String version = (order.paper ? "paper" : "velocity") + "/versions/" + order.version;
-		int needs = ask(version).getAsJsonObject("version").getAsJsonObject("java").getAsJsonObject("version").get("minimum").getAsInt();
+		boolean purpur = order.kind.equals("purpur");
+		// Purpur does not say which Java it needs; it is Paper with changes.
+		String version = (purpur ? "paper" : order.kind) + "/versions/" + order.version;
+		int needs = ask(paperMc, version).getAsJsonObject("version").getAsJsonObject("java").getAsJsonObject("version").get("minimum").getAsInt();
 		String java = java(needs, Runtime.version().feature(), Path.of("/usr/lib/jvm"));
 		if (java == null) throw new IOException("This version needs Java " + needs + " or newer. Install it on the computer, then try again.");
-		var download = ask(version + "/builds/latest").getAsJsonObject("downloads").getAsJsonObject("server:default");
-		long size = download.get("size").getAsLong(), done = 0;
+		URI address;
+		String expected;
+		if (purpur) {
+			var build = ask(purpurMc, order.version + "/latest");
+			address = purpurMc.resolve(order.version + "/" + build.get("build").getAsString() + "/download");
+			expected = build.get("md5").getAsString(); // the only one they give
+		} else {
+			var download = ask(paperMc, version + "/builds/latest").getAsJsonObject("downloads").getAsJsonObject("server:default");
+			address = URI.create(download.get("url").getAsString());
+			expected = download.getAsJsonObject("checksums").get("sha256").getAsString();
+		}
+		var connection = open(address);
+		long size = connection.getContentLengthLong(), done = 0;
 		try {
-			var hash = MessageDigest.getInstance("SHA-256");
-			try (var in = new DigestInputStream(open(URI.create(download.get("url").getAsString())), hash); var out = Files.newOutputStream(jar)) {
+			var hash = MessageDigest.getInstance(purpur ? "MD5" : "SHA-256");
+			try (var in = new DigestInputStream(connection.getInputStream(), hash); var out = Files.newOutputStream(jar)) {
 				byte[] bytes = new byte[64 << 10];
 				for (int length; (length = in.read(bytes)) > 0; percent.accept((int) Math.min(100, 100 * done / Math.max(1, size)))) {
 					out.write(bytes, 0, length);
 					done += length;
 				}
 			}
-			if (!HexFormat.of().formatHex(hash.digest()).equals(download.getAsJsonObject("checksums").get("sha256").getAsString()))
+			if (!HexFormat.of().formatHex(hash.digest()).equals(expected))
 				throw new IOException("The downloaded file differs from the official one. Try again.");
 		} catch (NoSuchAlgorithmException e) {
 			throw new IllegalStateException(e);
@@ -119,10 +169,10 @@ final class Maker {
 	/** Makes the folder. Leaves nothing behind when it fails. */
 	static void build(Order order, Path jar) throws IOException {
 		boolean existed = Files.exists(order.folder);
-		Path settings = order.folder.resolve(order.paper ? "server.properties" : "velocity.toml"), eula = order.folder.resolve("eula.txt"), server = order.folder.resolve("server.jar");
+		Path settings = order.folder.resolve(order.proxy() ? "velocity.toml" : "server.properties"), eula = order.folder.resolve("eula.txt"), server = order.folder.resolve("server.jar");
 		try {
 			Files.createDirectories(order.folder);
-			if (order.paper) {
+			if (!order.proxy()) {
 				var values = new Properties();
 				values.putAll(Map.of("server-port", "" + order.port, "max-players", "" + order.players, "gamemode", order.mode, "level-type", "minecraft:" + order.world, "motd", order.name));
 				// The game's own default, which it otherwise complains is missing.
@@ -156,7 +206,7 @@ final class Maker {
 	}
 
 	static String command(Order order, String java) {
-		return "%1$s -Xms%2$dG -Xmx%2$dG -jar server.jar%3$s".formatted(java, order.memoryGb, order.paper ? " nogui" : "");
+		return "%1$s -Xms%2$dG -Xmx%2$dG -jar server.jar%3$s".formatted(java, order.memoryGb, order.proxy() ? "" : " nogui");
 	}
 
 	/** The oldest Java that is new enough: older servers refuse much newer ones. */
@@ -176,19 +226,19 @@ final class Maker {
 		return best;
 	}
 
-	private JsonObject ask(String path) throws IOException {
-		try (var in = open(api.resolve(path))) {
+	private static JsonObject ask(URI api, String path) throws IOException {
+		try (var in = open(api.resolve(path)).getInputStream()) {
 			return JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
 		}
 	}
 
-	private static InputStream open(URI address) throws IOException {
+	private static HttpURLConnection open(URI address) throws IOException {
 		var connection = (HttpURLConnection) address.toURL().openConnection();
 		connection.setRequestProperty("User-Agent", "plugin-rehearsal/1.0");
 		connection.setConnectTimeout(8_000);
 		connection.setReadTimeout(15_000);
 		try {
-			if (connection.getResponseCode() == 200) return connection.getInputStream();
+			if (connection.getResponseCode() == 200) return connection;
 		} catch (IOException e) {
 			throw new IOException("The computer could not reach " + address.getHost() + ". Check its internet connection.", e);
 		}

@@ -49,8 +49,8 @@ final class Helper {
 	/** The server being made, or the last one. @param problem why it was not made, or null; @param id once it is there */
 	record Making(String name, String step, int percent, String problem, String id) {}
 
-	/** What the page for a new server starts with. @param stable the newest Paper version that is not a trial one, or null */
-	record Options(Map<String, List<String>> versions, String stable, int port, String home) {}
+	/** What the page for a new server starts with. */
+	record Options(Map<String, Maker.Offer> kinds, int port, String home) {}
 
 	record Folders(String path, String parent, List<String> folders) {}
 
@@ -60,7 +60,7 @@ final class Helper {
 	private final Maker maker;
 	private volatile Making making;
 
-	Helper(Path folder) throws IOException { this(folder, new Maker(Maker.PAPER_MC)); }
+	Helper(Path folder) throws IOException { this(folder, new Maker(Maker.PAPER_MC, Maker.PURPUR_MC)); }
 
 	Helper(Path folder, Maker maker) throws IOException {
 		this.folder = folder;
@@ -84,10 +84,9 @@ final class Helper {
 	/** @return what the answer to the request holds */
 	Object answer(JsonObject request) throws IOException {
 		if (!text(request, "op").equals("options")) return locked(request);
-		var versions = maker.versions();
-		String stable = maker.stable(versions.get("paper")); // may take seconds, and the servers need their turn
+		var kinds = maker.offers(); // may take seconds, and the servers need their turn
 		synchronized (this) {
-			return new Options(versions, stable, freePort(), System.getProperty("user.home"));
+			return new Options(kinds, freePort(), System.getProperty("user.home"));
 		}
 	}
 
@@ -144,7 +143,10 @@ final class Helper {
 			case "deleteBackup" -> backups(server(request)).delete(text(request, "what"));
 			case "tool" -> {
 				if (!Tools.ALL.contains(text(request, "tool"))) throw new IOException("Unknown feature: " + text(request, "tool"));
-				new Tools(server(request).entry.folder()).turn(text(request, "tool"), request.get("on").getAsBoolean(), TOOLS);
+				var entry = server(request).entry;
+				String problem = request.get("on").getAsBoolean() ? notLikePaper(entry) : null;
+				if (problem != null) throw new IOException(problem);
+				new Tools(entry.folder()).turn(text(request, "tool"), request.get("on").getAsBoolean(), TOOLS);
 			}
 			case "performance" -> {
 				String hours = text(request, "hours");
@@ -253,7 +255,7 @@ final class Helper {
 		if (making != null && making.problem == null && making.id == null) throw new IOException("Another server is being created. Try again when it is done.");
 		var order = Maker.Order.read(request, totalMemoryMb());
 		boolean autoRestart = text(request, "autoRestart").equals("true");
-		var wanted = Tools.ALL.stream().filter(tool -> order.paper() && text(request, tool).equals("true")).toList();
+		var wanted = Tools.ALL.stream().filter(tool -> List.of("paper", "purpur").contains(order.kind()) && text(request, tool).equals("true")).toList();
 		for (var other : servers.values())
 			if (order.folder().startsWith(other.entry.folder())) throw new IOException("This is inside the folder of another server: " + other.entry.name());
 		checkPort(order.port(), null);
@@ -265,7 +267,7 @@ final class Helper {
 				synchronized (this) {
 					Maker.build(order, jar);
 					for (String tool : wanted) new Tools(order.folder().toString()).turn(tool, true, TOOLS);
-					String id = register(order.name(), order.folder(), Maker.command(order, java), order.paper() ? "stop" : "shutdown", autoRestart);
+					String id = register(order.name(), order.folder(), Maker.command(order, java), order.proxy() ? "shutdown" : "stop", autoRestart);
 					if (text(request, "backup").equals("true")) {
 						var made = servers.get(id);
 						made.entry = made.entry.backups(Backups.HOURS, Backups.KEEP);
@@ -345,6 +347,8 @@ final class Helper {
 				return new Plan("config.json", text(config, "work"), plugins, config.has("mysql") || config.has("redis"), null);
 		}
 		if (!Files.exists(server.resolve("server.properties"))) return no(plugins, "Proxies such as Velocity cannot be rehearsed yet.");
+		String problem = notLikePaper(entry);
+		if (problem != null) return no(plugins, problem);
 		var words = GameServer.words(entry.command());
 		int jar = words.indexOf("-jar");
 		if (jar < 1 || jar + 1 >= words.size() || !words.getFirst().matches("(.*/)?java"))
@@ -423,6 +427,20 @@ final class Helper {
 
 	/** What decides whether a plugin can load here. @param minecraft empty and @param java 0 when unknown */
 	record Grounds(String minecraft, int java, List<Described> plugins) {}
+
+	/** @return why our own plugins do not run there, or null. Servers that do not say what they are get the benefit of the doubt. */
+	static String notLikePaper(GameServer.Entry entry) {
+		var words = GameServer.words(entry.command());
+		int jar = words.indexOf("-jar");
+		if (jar < 0 || jar + 1 >= words.size()) return null;
+		// Such as "<hash>	1.21.11	1.21.11/purpur-1.21.11.jar".
+		String list = inside(Path.of(entry.folder()).resolve(words.get(jar + 1)), "META-INF/versions.list").map(Described::text).orElse("");
+		return switch (list.substring(list.lastIndexOf('/') + 1).split("-")[0]) {
+			case "folia" -> "This does not work on Folia yet. Folia only runs plugins that were made for it.";
+			case "spigot", "craftbukkit", "server" -> "This needs Paper or a server based on it, such as Purpur.";
+			default -> null;
+		};
+	}
 
 	static Grounds grounds(GameServer.Entry entry) throws IOException {
 		Path server = Path.of(entry.folder());

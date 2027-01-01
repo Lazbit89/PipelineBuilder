@@ -45,7 +45,7 @@ final class Tools {
 
 	void turn(String tool, boolean on, Path jar) throws IOException {
 		if (on) {
-			if (!Files.exists(plugins.resolveSibling("server.properties"))) throw new IOException("This feature only works on Paper servers.");
+			if (!Files.exists(plugins.resolveSibling("server.properties"))) throw new IOException("This feature only works on Paper and Purpur servers.");
 			Files.createDirectories(data);
 			if (tool.equals("playerRestore")) try (var jars = Files.newDirectoryStream(plugins, "*.jar")) {
 				for (Path other : jars)
