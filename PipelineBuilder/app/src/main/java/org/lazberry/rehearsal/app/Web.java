@@ -182,6 +182,21 @@ final class Web {
 				session.cancel();
 				send(exchange, 200, "text/plain", "");
 			}
+			case "POST /needs" -> {
+				Path jar = Files.createTempFile("rehearsal", ".jar");
+				try {
+					try (var out = Files.newOutputStream(jar)) {
+						exchange.getRequestBody().transferTo(out);
+					}
+					var request = new com.google.gson.JsonObject();
+					request.addProperty("op", "plugins");
+					request.addProperty("id", query(exchange, "id"));
+					var server = new Gson().fromJson(servers.ask(request.toString()), Needs.Server.class);
+					send(exchange, 200, "application/json", new Gson().toJson(Needs.check(jar, server)));
+				} finally {
+					Files.delete(jar);
+				}
+			}
 			case "POST /start" -> {
 				Path jar = Files.createTempFile("rehearsal", ".jar");
 				try (var out = Files.newOutputStream(jar)) {

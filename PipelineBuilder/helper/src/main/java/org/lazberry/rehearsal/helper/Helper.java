@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -17,9 +18,12 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import java.util.zip.ZipFile;
 
 /** The registered servers and what can be asked of them. */
 final class Helper {
@@ -165,6 +169,7 @@ final class Helper {
 				if (!text(request, "upload").matches("[0-9a-f-]{36}")) throw new IOException("Unknown request: " + op);
 				files(request).place(folder.resolve("uploads").resolve(text(request, "upload")), text(request, "path"), request.get("replace").getAsBoolean());
 			}
+			case "plugins" -> { return grounds(server(request).entry); }
 			case "deploys" -> { return deploys(server(request).entry); }
 			case "seen" -> { return seen(server(request).entry); }
 			case "deploy", "revert" -> deploy(op, server(request), request);
@@ -403,6 +408,49 @@ final class Helper {
 	}
 
 	private static Plan no(int plugins, String problem) { return new Plan(null, null, plugins, false, problem); }
+
+	/** @param kind the file in the JAR that the text is from */
+	record Described(String file, String kind, String text) {}
+
+	/** What decides whether a plugin can load here. @param minecraft empty and @param java 0 when unknown */
+	record Grounds(String minecraft, int java, List<Described> plugins) {}
+
+	static Grounds grounds(GameServer.Entry entry) throws IOException {
+		Path server = Path.of(entry.folder());
+		var words = GameServer.words(entry.command());
+		int jar = words.indexOf("-jar");
+		String minecraft = "";
+		if (jar > 0 && jar + 1 < words.size() && Files.isRegularFile(server.resolve(words.get(jar + 1))))
+			minecraft = text(JsonParser.parseString(inside(server.resolve(words.get(jar + 1)), "version.json").orElse(new Described("", "", "{}")).text).getAsJsonObject(), "id");
+		int version = 0;
+		Path java = words.isEmpty() ? null : java(words.getFirst());
+		if (java != null && Files.isReadable(java.resolveSibling("../release").normalize())) {
+			var said = Pattern.compile("JAVA_VERSION=\"(\\d+)").matcher(Files.readString(java.resolveSibling("../release").normalize()));
+			if (said.find()) version = Integer.parseInt(said.group(1));
+		}
+		var plugins = new ArrayList<Described>();
+		if (Files.isDirectory(server.resolve("plugins")))
+			try (var jars = Files.newDirectoryStream(server.resolve("plugins"), "*.jar")) {
+				for (Path one : jars) inside(one, "paper-plugin.yml", "plugin.yml").ifPresent(plugins::add);
+			}
+		return new Grounds(minecraft, version, plugins);
+	}
+
+	/** The first of these files that the JAR has. Empty for a broken JAR too: the server will not load that one either. */
+	private static Optional<Described> inside(Path jar, String... names) {
+		try (var zip = new ZipFile(jar.toFile())) {
+			for (String name : names) {
+				var entry = zip.getEntry(name);
+				if (entry == null) continue;
+				try (var in = zip.getInputStream(entry)) {
+					return Optional.of(new Described(jar.getFileName().toString(), name, new String(in.readNBytes(200_000), StandardCharsets.UTF_8)));
+				}
+			}
+		} catch (IOException e) {
+			// falls through
+		}
+		return Optional.empty();
+	}
 
 	private static Path java(String name) throws IOException {
 		if (name.contains("/")) return Files.isExecutable(Path.of(name)) ? Path.of(name).toRealPath() : null;
