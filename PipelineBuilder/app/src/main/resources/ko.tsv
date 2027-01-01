@@ -390,6 +390,7 @@ In the game, /manage <player> kicks, bans for a time, unbans, and shows the hist
 {#}h {#}m	{#}시간 {#}분
 {#}d {#}h	{#}일 {#}시간
 Command	명령어
+The server is off	서버가 꺼져 있습니다
 Type a command. Up and down bring back earlier ones.	명령어 입력, 위아래 키로 이전 명령어
 Send	보내기
 Features	기능
