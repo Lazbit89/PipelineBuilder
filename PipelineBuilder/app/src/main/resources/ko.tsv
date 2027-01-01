@@ -431,6 +431,8 @@ Change only what you know. Another level-name starts another world. Passwords ar
 Start the server once to see the other settings.	서버를 한 번 켜면 나머지 설정도 나옵니다.
 Save	저장
 1 change	바뀐 설정 1개
+1 line	1줄
+{#} lines	{#}줄
 {#} changes	바뀐 설정 {#}개
 Saved. Takes effect at the next start.	저장했습니다. 다음에 켤 때 적용됩니다.
 Saved. Takes effect after a restart.	저장했습니다. 서버를 재시작하면 적용됩니다.
