@@ -126,7 +126,7 @@ class WorkshopTest {
 			Workshop.bundle(sheet, new Workshop.Module("", "build.gradle.kts", "src/main/resources", "plugin.yml", null, 21), "a:b:1", "a.b", true, "my.plugin", null);
 			String build = sheet.read("build.gradle.kts");
 			assertTrue(build.contains("    implementation(\"a:b:1\") { isTransitive = false }\n"), build);
-			assertEquals(shadow.startsWith("com."), build.contains("        relocate(\"a.b\", \"my.plugin.libs.b\")\n"), build);
+			assertEquals(shadow.startsWith("com."), build.contains("        relocate(\"a.b\", \"libs.my.plugin.b\")\n"), build);
 		}
 	}
 }

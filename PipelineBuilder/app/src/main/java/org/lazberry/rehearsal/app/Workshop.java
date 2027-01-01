@@ -350,7 +350,8 @@ final class Workshop {
 			build = Edit.last(build, plugins, known.hasMatch() ? "id(\"" + shadow + "\")" : "id(\"com.gradleup.shadow\") version \"" + libraries.newest(Libraries.SHADOW, 17) + "\"");
 		}
 		// The Shadow plugins before this one fail on some classes as soon as anything is renamed.
-		String rename = inside == null || !shadow.equals("com.gradleup.shadow") && !build.contains("relocate(") ? null : "relocate(\"" + inside + "\", \"" + home + ".libs." + inside.substring(inside.lastIndexOf('.') + 1) + "\")";
+		// outside the package of the plugin, where LRF would look through the library for classes of the plugin
+		String rename = inside == null || !shadow.equals("com.gradleup.shadow") && !build.contains("relocate(") ? null : "relocate(\"" + inside + "\", \"libs." + home + "." + inside.substring(inside.lastIndexOf('.') + 1) + "\")";
 		int[] task = Edit.anywhere(build, "shadowJar");
 		if (task != null) build = rename == null ? build : Edit.last(build, task, rename);
 		else {
