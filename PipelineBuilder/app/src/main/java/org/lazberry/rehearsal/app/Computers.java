@@ -15,10 +15,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-/** The computers the user has connected, which of them is in use, the language, whether the page moves, the warnings the user has muted, and the projects to build. Kept in one file. */
+/** The computers the user has connected, which of them is in use, the language, whether the page moves, the warnings the user has muted, the projects to build, and whether an AI may use the app. Kept in one file. */
 final class Computers {
 	/** The file. @param motion null until the user has chosen, so the system decides; @param current the address of the one in use, or null; @param muted for each server, what the console no longer warns about */
-	private record Saved(String language, Boolean motion, String current, List<Settings> computers, Map<String, Set<String>> muted, List<String> projects) {}
+	private record Saved(String language, Boolean motion, String current, List<Settings> computers, Map<String, Set<String>> muted, List<String> projects, boolean ai) {}
 
 	static final List<String> LANGUAGES = List.of("en", "ko");
 
@@ -28,6 +28,7 @@ final class Computers {
 	private List<Settings> all = List.of();
 	private final Map<String, Set<String>> muted = new TreeMap<>();
 	private List<String> projects = List.of();
+	private boolean ai;
 
 	Computers(Path file) throws IOException {
 		this.file = file;
@@ -45,6 +46,7 @@ final class Computers {
 			motion = saved.motion;
 			if (saved.computers != null) all = List.copyOf(saved.computers);
 			current = saved.current;
+			ai = saved.ai;
 			if (saved.projects != null) projects = List.copyOf(saved.projects);
 			if (saved.muted != null) saved.muted.forEach((server, keys) -> muted.put(server, new LinkedHashSet<>(keys)));
 		} catch (RuntimeException e) {
@@ -110,6 +112,13 @@ final class Computers {
 		save(language, current, all);
 	}
 
+	synchronized boolean ai() { return ai; }
+
+	synchronized void ai(boolean on) throws IOException {
+		ai = on;
+		save(language, current, all);
+	}
+
 	private List<Settings> with(Settings computer) {
 		var next = new ArrayList<>(all);
 		next.replaceAll(one -> one.ssh().equals(computer.ssh()) ? computer : one);
@@ -120,7 +129,7 @@ final class Computers {
 	private void save(String language, String current, List<Settings> all) throws IOException {
 		Files.createDirectories(file.toAbsolutePath().getParent());
 		Path part = file.resolveSibling(file.getFileName() + ".part");
-		Files.writeString(part, new GsonBuilder().setPrettyPrinting().create().toJson(new Saved(language, motion, current, all, muted, projects)));
+		Files.writeString(part, new GsonBuilder().setPrettyPrinting().create().toJson(new Saved(language, motion, current, all, muted, projects, ai)));
 		Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
 		this.language = language;
 		this.current = current;

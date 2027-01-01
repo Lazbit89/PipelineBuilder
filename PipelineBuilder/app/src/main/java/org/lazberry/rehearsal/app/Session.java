@@ -30,11 +30,14 @@ final class Session {
 	private final Connect connect = new Connect(Path.of(System.getProperty("user.home"), ".ssh"));
 
 	/** How the helper says to rehearse a server. @param config and work are on its computer; @param problem why it cannot be done, or null */
-	private record Plan(String config, String work, int plugins, boolean databases, String problem) {}
+	record Plan(String config, String work, int plugins, boolean databases, String problem) {}
 
-	private String target, problem;
-	private Plan plan;
-	private List<Past> history = List.of();
+	/** What is known about rehearsing a server. @param problem why it cannot be done, or null */
+	record About(String server, Plan plan, List<Past> history, String problem) {}
+
+	private static final About NONE = new About(null, null, List.of(), null);
+
+	private About about = NONE;
 
 	private boolean running, needsNative, cancelled;
 	private String runs, jarName, step, stopped, result, pid;
@@ -86,19 +89,25 @@ final class Session {
 
 	private void move(Settings next) {
 		remote.use(next);
-		target = problem = runs = stopped = result = null;
-		plan = null;
-		history = List.of();
+		runs = stopped = result = null;
+		about = NONE;
 	}
 
 	synchronized State state() {
-		return new State(computers.language(), computers.motion(), computers.all(), remote.settings() == null ? null : remote.settings().ssh(), target, plan == null ? 0 : plan.plugins, plan != null && plan.databases, problem, history,
+		return new State(computers.language(), computers.motion(), computers.all(), remote.settings() == null ? null : remote.settings().ssh(), about.server, about.plan == null ? 0 : about.plan.plugins, about.plan != null && about.plan.databases, about.problem, about.history,
 				running, runs, jarName, step, startedAt, List.copyOf(enabled), List.copyOf(log), stopped, needsNative, result, remote.setup());
 	}
 
 	/** Learns how to rehearse this server and what came of it before. */
 	void select(String id) {
 		Settings asked = remote.settings();
+		var next = look(id);
+		synchronized (this) {
+			if (remote.settings() == asked) about = next; // else the user has moved on to another computer
+		}
+	}
+
+	About look(String id) {
 		Plan next = null;
 		var past = new ArrayList<Past>();
 		String wrong;
@@ -117,24 +126,19 @@ final class Session {
 		} catch (Exception e) {
 			wrong = e.getMessage();
 		}
-		synchronized (this) {
-			if (remote.settings() != asked) return; // the user has moved on to another computer
-			target = id;
-			plan = next;
-			history = past;
-			problem = wrong;
-		}
+		return new About(id, next, past, wrong);
 	}
 
 	/** @return result.json as the engine wrote it */
 	String result(String id) throws Exception {
-		if (!isId(id)) throw new IOException("There is no such record.");
-		String work;
-		synchronized (this) {
-			if (plan == null || plan.work == null) throw new IOException("There is no such record.");
-			work = plan.work;
-		}
-		return remote.output("cat " + quote(work) + "/results/" + id + "/result.json");
+		About of;
+		synchronized (this) { of = about; }
+		return result(of, id);
+	}
+
+	String result(About of, String id) throws Exception {
+		if (!isId(id) || of.plan == null || of.plan.work == null) throw new IOException("There is no such record.");
+		return remote.output("cat " + quote(of.plan.work) + "/results/" + id + "/result.json");
 	}
 
 	private static boolean isId(String id) { return id.matches("\\d{8}-\\d{6}-\\d{3}"); }
@@ -152,11 +156,17 @@ final class Session {
 
 	/** @param jar a temporary file, deleted when done; @return false when a rehearsal is already running */
 	boolean start(Path jar, String name, boolean quick, boolean allowNative) throws IOException {
+		About on;
+		synchronized (this) { on = about; }
+		return start(on, jar, name, quick, allowNative);
+	}
+
+	boolean start(About on, Path jar, String name, boolean quick, boolean allowNative) throws IOException {
 		synchronized (this) {
 			if (running) return false;
-			if (plan == null || problem != null) throw new IOException(problem == null ? "Choose a server first." : problem);
-			used = plan;
-			runs = target;
+			if (on.plan == null || on.problem != null) throw new IOException(on.problem == null ? "Choose a server first." : on.problem);
+			used = on.plan;
+			runs = on.server;
 			running = true;
 			needsNative = cancelled = false;
 			jarName = name;
@@ -179,9 +189,9 @@ final class Session {
 				// The system's temp folder is cleaned anyway.
 			}
 			endTail();
-			String about;
-			synchronized (this) { about = target; }
-			if (about != null) select(about);
+			String shown;
+			synchronized (this) { shown = about.server; }
+			if (shown != null) select(shown);
 			synchronized (this) {
 				if (cancelled) stopped = "Cancelled. What is left of the clone is deleted when the next rehearsal starts.";
 				else if (result == null && stopped == null) stopped = failure;

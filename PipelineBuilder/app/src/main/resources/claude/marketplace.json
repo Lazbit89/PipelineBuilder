@@ -1,0 +1,5 @@
+{
+  "name": "pipelinebuilder",
+  "owner": { "name": "PipelineBuilder" },
+  "plugins": [{ "name": "pipelinebuilder", "source": "./pipelinebuilder", "description": "Use the PipelineBuilder app on this computer: Minecraft servers, plugin builds, rehearsals and deploys." }]
+}

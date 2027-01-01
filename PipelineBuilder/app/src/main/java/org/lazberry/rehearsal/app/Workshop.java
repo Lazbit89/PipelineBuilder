@@ -93,7 +93,7 @@ final class Workshop {
 	private static String said(Exception e) { return e.getMessage() == null ? e.toString() : e.getMessage(); }
 
 	/** Next to the projects that are known, since that is where the user keeps theirs. @return null when it is not there */
-	private Path lrf() {
+	Path lrf() {
 		for (String project : saved.projects())
 			for (Path near = Path.of(project).getParent(); near != null && near.getNameCount() > 1; near = near.getParent())
 				if (Files.exists(near.resolve("LRF/src/main/java/org/lazberry/lrf/LazberryRegistryFramework.java"))) return near.resolve("LRF");

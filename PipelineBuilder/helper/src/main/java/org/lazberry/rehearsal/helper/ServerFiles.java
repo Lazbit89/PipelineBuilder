@@ -136,8 +136,14 @@ final class ServerFiles {
 		throw new IOException("This is not a text file. Download it instead.");
 	}
 
-	/** The content from before stays next to it, as NAME.old. @return what read gives now */
+	/** The content from before stays next to it, as NAME.old. @param time when the file was changed last, 0 for a new one; @return what read gives now */
 	Text write(String path, String text, long time) throws IOException {
+		if (time == 0) {
+			Path fresh = one(path);
+			name(fresh.getFileName().toString());
+			Files.writeString(fresh, text, java.nio.file.StandardOpenOption.CREATE_NEW);
+			return read(path);
+		}
 		Path file = real(path);
 		if (Files.getLastModifiedTime(file).toMillis() != time) throw new IOException("This file has changed on the computer since you opened it. Copy your changes, then open it again.");
 		try {

@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "app": { "type": "http", "url": "@ADDRESS@", "headers": { "Authorization": "Bearer @TOKEN@" } }
+  }
+}

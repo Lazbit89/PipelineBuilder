@@ -21,8 +21,8 @@ final class Sources {
 	/** One step of a stack trace. @param type the full name of the class */
 	record Frame(String type, String file, int line) {}
 
-	/** @param frame its place in what was asked; @param project the name of its project; @param path the file inside of it; @param code the lines around it, none when the file has become shorter; @param first the number of the first of them; @param changed when the file was last saved */
-	record Place(int frame, String project, String path, int line, List<String> code, int first, long changed) {}
+	/** @param frame its place in what was asked; @param project the name of its project; @param folder where that is; @param path the file inside of it; @param code the lines around it, none when the file has become shorter; @param first the number of the first of them; @param changed when the file was last saved */
+	record Place(int frame, String project, String folder, String path, int line, List<String> code, int first, long changed) {}
 
 	/** @param first the number of the first line */
 	record Code(List<String> lines, int first) {}
@@ -82,7 +82,7 @@ final class Sources {
 					// Kotlin files may lie in any folder, so what the file says counts.
 					if (!packages.computeIfAbsent(file, Sources::packageOf).equals(inside)) continue;
 					Code code = around(file, frame.line);
-					places.put(i, new Place(i, String.valueOf(root.getFileName()), root.relativize(file).toString(), frame.line, code.lines, code.first, file.toFile().lastModified()));
+					places.put(i, new Place(i, String.valueOf(root.getFileName()), project, root.relativize(file).toString(), frame.line, code.lines, code.first, file.toFile().lastModified()));
 					break;
 				}
 			}

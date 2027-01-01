@@ -63,7 +63,7 @@ public final class Rehearsal {
 			var databases = new Databases(config, run);
 			try (var live = running ? new Live(helper, original) : null) {
 				if (live != null) live.pause();
-				Clone.copy(config.serverFolder(), base, Set.of("logs"));
+				Clone.copy(config.serverFolder(), base, Set.of("logs", ".deleted"));
 				if (config.mysql() != null || config.redis() != null) {
 					progress.accept("Clone databases");
 					databases.copyOriginals();

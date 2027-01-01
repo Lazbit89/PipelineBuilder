@@ -32,10 +32,14 @@ public final class App {
 			var servers = new Servers(remote, jars("helper.jar", "{gson-*,server-tools}.jar"));
 			var session = new Session(remote, servers, jars("engine.jar", "{gson,snakeyaml}-*.jar"), computers);
 			var builds = new Builds(computers, home.resolve("gradle"));
+			var workshop = new Workshop(computers);
+			// The port can be given, so that a second app can be tried next to the user's.
+			var ai = new Ai(new AiTools(session, servers, computers, builds, workshop, home.resolve("ai-log.jsonl")), workshop, computers, home, Integer.getInteger("ai.port", 47821));
+			ai.resume();
 			var window = new AtomicReference<Process>();
 			var gone = new CountDownLatch(1);
 			// Edge stays in the background after its window closes, so the page says when it goes.
-			var web = new Web(session, servers, new Transfers(remote, servers), computers, builds, new Workshop(computers), () -> {
+			var web = new Web(session, servers, new Transfers(remote, servers), computers, builds, workshop, ai, () -> {
 				gone.countDown();
 				if (window.get() != null) window.get().destroy();
 			});

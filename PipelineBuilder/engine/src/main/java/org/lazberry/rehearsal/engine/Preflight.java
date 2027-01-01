@@ -61,7 +61,7 @@ final class Preflight {
 				size[0] += attributes.size();
 				String name = file.getFileName().toString();
 				if (name.equals("session.lock") && !running) checkStopped(file);
-				if (attributes.size() < 1 << 20 && !server.relativize(file).startsWith("logs")
+				if (attributes.size() < 1 << 20 && !server.relativize(file).startsWith("logs") && !server.relativize(file).startsWith(".deleted")
 						&& name.matches(".*\\.(yml|yaml|json|toml|properties|conf|cfg|txt|xml)")) {
 					String[] lines;
 					try {

@@ -161,7 +161,7 @@ final class Backups {
 			}
 			writing = part;
 			tar(List.of("--create", "--file=" + part, "--use-compress-program=" + (zstd ? "zstd -1 -q" : "gzip -1"), "--anchored",
-					"--exclude=./logs", "--exclude=./cache", "--exclude=./crash-reports", "--directory=" + folder, "."), () -> same(on, startedAt));
+					"--exclude=./logs", "--exclude=./.deleted", "--exclude=./cache", "--exclude=./crash-reports", "--directory=" + folder, "."), () -> same(on, startedAt));
 			Files.move(part, home.resolve(name));
 			last = time;
 		} finally {

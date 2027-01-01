@@ -505,6 +505,27 @@ Read it, then tick this box	읽어 보신 뒤 체크해 주세요
 Use numbers only	숫자만 적어 주세요
 Use a whole number	소수점 없이 적어 주세요
 Use a number from {#} to {#}	{#}에서 {#} 사이 숫자로 적어 주세요
+AI connection	AI 연결
+Let an AI use this app	AI가 이 앱을 쓰게 하기
+Claude Code on this PC can then read problems, write and build plugins, rehearse them and change server files. It starts, stops and deploys only when you tell it to.	이 PC의 Claude Code가 문제를 읽고, 플러그인을 만들어 빌드하고, 리허설하고, 서버 파일을 바꿀 수 있습니다. 켜기, 끄기, 배포는 시켰을 때만 합니다.
+Connect Claude Code	Claude Code 연결하기
+Run these once in a terminal, then start Claude Code again. The app has to be open when the AI uses it.	터미널에서 한 번씩 실행한 뒤 Claude Code를 다시 켜세요. AI가 쓰는 동안 이 앱이 열려 있어야 합니다.
+Copy	복사
+Copied	복사됨
+What the AI did	AI가 한 일
+Nothing yet.	아직 없습니다.
+Your words, as the AI gave them: 	AI가 적은 내 말: 
+Another program uses port {#}, which the AI connection needs.	AI 연결에 필요한 {#}번 포트를 다른 프로그램이 쓰고 있습니다.
+Change project	프로젝트 변경
+Undo project change	프로젝트 변경 취소
+Write file	파일 쓰기
+Move files	파일 옮기기
+Rename file	이름 바꾸기
+Delete files	파일 지우기
+Change settings	설정 변경
+Turn on	켜기
+Turn off	끄기
+Not done. This stops, starts or reloads the server, so the user has to ask for it. Ask the user first, then call again with their words in user_said.	하지 않았습니다. 서버를 켜거나 끄거나 리로드하는 일이라 먼저 물어보게 했습니다.
 {#} GB in total	전체 {#}GB
 {#} GB in total. The other {#} servers use {#} GB when all are running	전체 {#}GB. 다른 서버 {#}대를 모두 켜면 {#}GB를 씁니다
 You can turn these on and off later in the settings of the server.	나중에 서버의 설정 탭에서 언제든 켜고 끌 수 있습니다.

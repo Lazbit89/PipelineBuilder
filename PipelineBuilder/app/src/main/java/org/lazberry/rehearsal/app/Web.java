@@ -28,19 +28,21 @@ final class Web {
 	private final Computers computers;
 	private final Builds builds;
 	private final Workshop workshop;
+	private final Ai ai;
 	private final HttpServer server;
 	private final Runnable closed;
 	private volatile long lastSeen = System.nanoTime();
 	private final String token = HexFormat.of().formatHex(new SecureRandom().generateSeed(24));
 
 	/** @param closed called when the window is gone */
-	Web(Session session, Servers servers, Transfers transfers, Computers computers, Builds builds, Workshop workshop, Runnable closed) throws IOException {
+	Web(Session session, Servers servers, Transfers transfers, Computers computers, Builds builds, Workshop workshop, Ai ai, Runnable closed) throws IOException {
 		this.session = session;
 		this.servers = servers;
 		this.transfers = transfers;
 		this.computers = computers;
 		this.builds = builds;
 		this.workshop = workshop;
+		this.ai = ai;
 		this.closed = closed;
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
@@ -164,6 +166,11 @@ final class Web {
 			case "POST /motion" -> {
 				computers.move("true".equals(query(exchange, "on")));
 				send(exchange, 200, "text/plain", "");
+			}
+			case "GET /ai" -> send(exchange, 200, "application/json", new Gson().toJson(ai.state()));
+			case "POST /ai" -> {
+				ai.turn("true".equals(query(exchange, "on")));
+				send(exchange, 200, "application/json", new Gson().toJson(ai.state()));
 			}
 			case "GET /muted" -> send(exchange, 200, "application/json", computers.muted());
 			case "POST /mute" -> {
