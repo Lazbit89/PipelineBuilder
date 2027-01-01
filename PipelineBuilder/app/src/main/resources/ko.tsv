@@ -577,7 +577,8 @@ Don't warn again	다시 경고하지 않기
 until {}	{}까지
 Problem list	문제 목록
 Dashboard	대시보드
-Connect the computers that run your Minecraft servers. Click one to manage its servers. Servers on the other computers keep running.	마크 서버가 있는 기기를 연결하세요. 기기를 누르면 그 안의 서버를 관리합니다. 다른 기기의 서버는 계속 돌아갑니다.
+Connect the Linux computer your Minecraft servers run on, or one to put new servers on. Run them from here and try new plugin versions on a copy first.	마크 서버가 있거나 새로 만들 리눅스 기기를 연결하세요. 여기서 서버를 켜고 끄고, 새 플러그인은 복제본에서 먼저 돌려 봅니다.
+No servers yet	서버가 아직 없습니다
 Connect a computer	기기 연결하기
 A Linux computer, over SSH	SSH로 연결하는 리눅스 컴퓨터
 Servers on: {#} of {#}	켜진 서버 {#} / {#}
