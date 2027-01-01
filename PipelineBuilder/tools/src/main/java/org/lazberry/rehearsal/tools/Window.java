@@ -7,7 +7,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
@@ -18,7 +20,7 @@ import org.bukkit.inventory.ItemStack;
 import java.util.Arrays;
 import java.util.List;
 
-/** A chest window of buttons and shown items. Nothing can be taken out of it or put in. */
+/** A chest window of buttons and shown items. The game itself never moves an item out of it or in. */
 abstract class Window implements InventoryHolder {
 	final Inventory window;
 
@@ -35,19 +37,39 @@ abstract class Window implements InventoryHolder {
 
 	abstract void click(int slot);
 
+	/** A click anywhere while this window is open. It is cancelled already. */
+	void click(InventoryClickEvent event) {
+		if (event.getClickedInventory() == window) click(event.getSlot());
+	}
+
+	/** Whether the game may do this click, which is outside the window. */
+	boolean allows(ClickType click) { return false; }
+
+	/** Whether the game may spread the held item like this. */
+	boolean allows(InventoryDragEvent event) { return false; }
+
+	/** It is happening now. */
+	void dragged(InventoryDragEvent event) {}
+
 	/** Registered as long as the plugin runs, so that no window is ever open without it. */
 	static final class Clicks implements Listener {
 		@EventHandler
 		void onClick(InventoryClickEvent event) {
 			var top = event.getView().getTopInventory();
 			if (!(top.getHolder(false) instanceof Window window)) return;
+			if (event.getClickedInventory() != top && window.allows(event.getClick())) return;
 			event.setCancelled(true);
-			if (event.getClickedInventory() == top) window.click(event.getSlot());
+			window.click(event);
 		}
 
 		@EventHandler
 		void onDrag(InventoryDragEvent event) {
-			if (event.getView().getTopInventory().getHolder(false) instanceof Window) event.setCancelled(true);
+			if (event.getView().getTopInventory().getHolder(false) instanceof Window window && !window.allows(event)) event.setCancelled(true);
+		}
+
+		@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+		void onDragged(InventoryDragEvent event) {
+			if (event.getView().getTopInventory().getHolder(false) instanceof Window window) window.dragged(event);
 		}
 	}
 

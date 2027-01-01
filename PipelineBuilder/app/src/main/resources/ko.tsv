@@ -383,9 +383,9 @@ Backs up worlds, plugins and settings every 6 hours and keeps the latest 7. Once
 Performance monitor	성능 감시
 Records TPS, CPU, memory and the plugins that caused lag, and shows them on the Performance tab. Kept for 14 days.	TPS, CPU, 메모리와 렉을 일으킨 플러그인을 기록해 성능 탭에서 보여줍니다. 14일 동안 보관합니다.
 Inventory view	인벤토리 보기
-In the game, /inventory <player> shows the inventory and ender chest of someone online, live. You can look but not change anything.	게임에서 /인벤토리 닉네임을 쓰면 접속자의 인벤토리와 엔더 상자를 실시간으로 봅니다. 보기만 하고 바꾸지 못합니다.
+In the game, /inventory <player> shows the inventory and ender chest of someone online, live, and lets you move items in and out.	게임에서 /인벤토리 닉네임을 쓰면 접속자의 인벤토리와 엔더 상자를 실시간으로 보고, 아이템을 넣고 뺄 수 있습니다.
 Player management	접속자 관리
-In the game, /manage <player> kicks, bans for a time, unbans, and shows the history. Applies to this server only.	게임에서 /관리 닉네임을 쓰면 추방, 기간 밴, 밴 해제를 하고 그 기록을 봅니다. 이 서버에만 적용됩니다.
+In the game, /manage <player> kicks and bans, and blocks moving, interacting, opening inventories, dropping items or commands for one player. Applies to this server only.	게임에서 /관리 닉네임을 쓰면 추방하거나 밴하고, 그 사람의 이동, 상호작용, 인벤토리 열기, 아이템 버리기, 명령어를 하나씩 막을 수 있습니다. 이 서버에만 적용됩니다.
 {#}m	{#}분
 {#}h {#}m	{#}시간 {#}분
 {#}d {#}h	{#}일 {#}시간

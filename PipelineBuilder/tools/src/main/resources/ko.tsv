@@ -84,3 +84,19 @@ Everything	전부
 §7Items put into chests or given away since then can end up twice.	§7그 뒤에 상자에 넣거나 남에게 준 아이템은 두 개가 될 수 있습니다.
 Use this in the game.	게임에 접속해서 써 주세요.
 §f{}	§f{}
+§aYou can move items in and out.	§a아이템을 넣고 뺄 수 있습니다.
+§8To look at only.	§8보기만 할 수 있습니다.
+Move	이동
+Use, break and attack	사용, 부수기, 공격
+Open inventories	인벤토리 열기
+Drop and pick up items	아이템 버리기와 줍기
+Use commands	명령어 사용
+§cBlocked: {}	§c막음: {}
+§aAllowed: {}	§a허용: {}
+§cBlocked: {} §7{}	§c막음: {} §7{}
+§aAllowed: {} §7{}	§a허용: {} §7{}
+§8Click to allow it.	§8클릭하면 허용합니다.
+§8Click to block it.	§8클릭하면 막습니다.
+An admin has blocked this: {}	관리자가 막았습니다: {}
+§cYou cannot limit another admin.	§c다른 관리자의 행동은 막을 수 없습니다.
+§cCould not save it. Check the server log.	§c저장하지 못했습니다. 서버 로그를 확인해 주세요.

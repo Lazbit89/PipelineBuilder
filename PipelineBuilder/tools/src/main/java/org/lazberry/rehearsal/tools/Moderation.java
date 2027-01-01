@@ -27,7 +27,7 @@ import java.util.UUID;
 import java.util.logging.Level;
 
 /**
- * /manage &lt;player&gt; [reason]: kicks, bans and unbans a player, online or not, and shows what was done to them before.
+ * /manage &lt;player&gt; [reason]: kicks, bans, unbans and limits a player, online or not, and shows what was done to them before.
  * Bans are in the server's own list, so they hold without this tool, and /pardon lifts them too.
  */
 final class Moderation implements Tools.Tool {
@@ -35,6 +35,7 @@ final class Moderation implements Tools.Tool {
 
 	private final Tools plugin;
 	private final Path folder;
+	private final Limits limits;
 	private final ToolCommand command = new ToolCommand("manage", "관리", "Kicks and bans players and shows their history.", "/manage <player> [reason]", PERMISSION) {
 		@Override
 		void run(Player staff, String[] args) {
@@ -51,6 +52,7 @@ final class Moderation implements Tools.Tool {
 	Moderation(Tools plugin) throws IOException {
 		this.plugin = plugin;
 		folder = Files.createDirectories(plugin.folder().resolve("moderation"));
+		limits = new Limits(plugin, folder.resolve("limits.json"));
 		command.add();
 	}
 
@@ -58,6 +60,7 @@ final class Moderation implements Tools.Tool {
 	public void stop(boolean closing) {
 		command.remove();
 		Window.close(View.class);
+		limits.stop();
 	}
 
 	private static ProfileBanList bans() { return Bukkit.getBanList(BanList.Type.PROFILE); }
@@ -107,9 +110,11 @@ final class Moderation implements Tools.Tool {
 	}
 
 	private final class View extends Window {
-		private static final int KICK = 0, FOREVER = 5, UNBAN = 7, ABOUT = 8, HISTORY = 18;
+		private static final int KICK = 0, FOREVER = 5, UNBAN = 7, ABOUT = 8, LIMITS = 9, HISTORY = 18;
 		private static final Map<Integer, Integer> DAYS = Map.of(2, 1, 3, 7, 4, 30);
 		private static final Map<String, String> WHAT = Map.of("kick", "§6Kick", "ban", "§cBan", "unban", "§aUnban");
+		private static final Map<Limits.Limit, Material> ICONS = Map.of(Limits.Limit.MOVE, Material.LEATHER_BOOTS, Limits.Limit.INTERACT, Material.IRON_PICKAXE,
+				Limits.Limit.INVENTORY, Material.CHEST, Limits.Limit.ITEMS, Material.HOPPER, Limits.Limit.COMMANDS, Material.COMMAND_BLOCK);
 
 		private final Player staff;
 		private final PlayerProfile target;
@@ -130,20 +135,33 @@ final class Moderation implements Tools.Tool {
 			window.clear();
 			BanEntry<?> ban = bans().getBanEntry(target);
 			boolean online = Bukkit.getPlayer(target.getId()) != null;
-			if (online) action(KICK, Material.LEATHER_BOOTS, "Kick");
+			if (online) action(KICK, Material.IRON_DOOR, "Kick");
 			DAYS.forEach((slot, days) -> action(slot, Material.IRON_BARS, "Ban for " + days + (days == 1 ? " day" : " days")));
 			action(FOREVER, Material.BARRIER, "Ban forever");
 			if (ban != null) action(UNBAN, Material.LIME_DYE, "Unban");
 			window.setItem(ABOUT, button(Material.PLAYER_HEAD, "§e" + name, online ? "§aOnline" : "§7Offline",
 					ban == null ? "§7Not banned" : "§cBanned: " + until(ban.getExpiration()), ban == null || ban.getReason() == null ? "" : "§7Reason of the ban: §f" + ban.getReason()));
+			for (var limit : Limits.Limit.values()) {
+				boolean blocked = limits.has(target.getId(), limit);
+				window.setItem(LIMITS + limit.ordinal(), button(blocked ? Material.BARRIER : ICONS.get(limit), (blocked ? "§cBlocked: " : "§aAllowed: ") + limit.label,
+						blocked ? "§8Click to allow it." : "§8Click to block it."));
+			}
 			var history = history(target.getId());
 			for (int i = 0; HISTORY + i < window.getSize() && i < history.size(); i++) {
 				var one = history.get(i);
-				window.setItem(HISTORY + i, button(Material.PAPER, WHAT.getOrDefault(one.get("what").getAsString(), "") + " §7" + When.show(one.get("t").getAsLong()),
+				window.setItem(HISTORY + i, button(Material.PAPER, what(one.get("what").getAsString()) + " §7" + When.show(one.get("t").getAsLong()),
 						"§7By: §f" + one.get("by").getAsString(), "§7Reason: §f" + one.get("reason").getAsString(),
 						one.has("until") ? "§7Until: §f" + When.show(one.get("until").getAsLong()) : ""));
 			}
 			if (history.isEmpty()) window.setItem(HISTORY, button(Material.PAPER, "§7No records."));
+		}
+
+		private static String what(String what) {
+			for (var limit : Limits.Limit.values()) {
+				if (what.equals("block " + limit)) return "§cBlocked: " + limit.label;
+				if (what.equals("allow " + limit)) return "§aAllowed: " + limit.label;
+			}
+			return WHAT.getOrDefault(what, "");
 		}
 
 		private void action(int slot, Material icon, String label) {
@@ -153,14 +171,41 @@ final class Moderation implements Tools.Tool {
 
 		@Override
 		void click(int slot) {
-			if (slot >= ABOUT || window.getItem(slot) == null) return;
+			if (slot == ABOUT || slot >= LIMITS + Limits.Limit.values().length || window.getItem(slot) == null) return;
 			staff.playSound(staff.getLocation(), Sound.UI_BUTTON_CLICK, 0.5f, 1f);
-			if (armed != slot) armed = slot;
+			if (slot >= LIMITS) {
+				armed = -1;
+				limit(Limits.Limit.values()[slot - LIMITS]);
+			} else if (armed != slot) armed = slot;
 			else {
 				armed = -1;
 				act(slot);
 			}
 			show();
+		}
+
+		/** Admins cannot be kicked, banned or limited here. */
+		private boolean isAdmin() {
+			Player online = Bukkit.getPlayer(target.getId());
+			return online != null ? online.hasPermission(PERMISSION) : Bukkit.getOfflinePlayer(target.getId()).isOp();
+		}
+
+		private void limit(Limits.Limit limit) {
+			if (!staff.hasPermission(PERMISSION)) return; // taken away while the window was open
+			boolean block = !limits.has(target.getId(), limit);
+			if (block && isAdmin()) {
+				Words.tell(staff, "§cYou cannot limit another admin.");
+				return;
+			}
+			try {
+				limits.set(target.getId(), limit, block);
+			} catch (IOException e) {
+				plugin.getLogger().log(Level.SEVERE, "Could not save the limits", e);
+				Words.tell(staff, "§cCould not save it. Check the server log.");
+				return;
+			}
+			note(target.getId(), (block ? "block " : "allow ") + limit, staff, reason, null);
+			plugin.getLogger().info(staff.getName() + (block ? " blocked for " : " allowed for ") + name + ": " + limit.label);
 		}
 
 		private void act(int slot) {
@@ -173,7 +218,7 @@ final class Moderation implements Tools.Tool {
 				Words.tell(staff, "§a" + name + " is no longer banned.");
 				return;
 			}
-			if (online != null ? online.hasPermission(PERMISSION) : Bukkit.getOfflinePlayer(uuid).isOp()) {
+			if (isAdmin()) {
 				Words.tell(staff, "§cYou cannot kick or ban another admin.");
 				return;
 			}

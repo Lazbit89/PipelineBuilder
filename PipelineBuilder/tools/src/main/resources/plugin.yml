@@ -11,6 +11,9 @@ permissions:
   servertools.inventory:
     description: See the inventory and ender chest of someone online (/inventory)
     default: op
+  servertools.inventory.edit:
+    description: Also move items in and out there
+    default: op
   servertools.moderate:
-    description: Kick, ban and unban. Whoever has this cannot be kicked or banned (/manage)
+    description: Kick, ban, unban and limit players. Whoever has this cannot be kicked, banned or limited (/manage)
     default: op

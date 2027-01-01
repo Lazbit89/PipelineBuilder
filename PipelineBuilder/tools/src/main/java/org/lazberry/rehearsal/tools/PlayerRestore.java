@@ -4,8 +4,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Event;
-import org.bukkit.event.EventException;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
@@ -22,9 +20,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -45,35 +41,14 @@ final class PlayerRestore implements Listener, Tools.Tool {
 	private final ExecutorService disk = Executors.newSingleThreadExecutor();
 	private final BukkitTask timer;
 	private final RestoreCommand command = new RestoreCommand(this);
-	/** Whose data HuskSync has brought, or null without HuskSync: until then the player holds nothing or something old. */
-	private final Set<UUID> synced;
+	private final Synced synced;
 
 	PlayerRestore(Tools plugin) throws IOException {
 		this.plugin = plugin;
 		players = Files.createDirectories(plugin.folder().resolve("players"));
 		pending = Files.createDirectories(plugin.folder().resolve("pending"));
 		var manager = Bukkit.getPluginManager();
-		var husk = manager.getPlugin("HuskSync");
-		if (husk == null) synced = null;
-		else {
-			synced = ConcurrentHashMap.newKeySet();
-			Bukkit.getOnlinePlayers().forEach(p -> synced.add(p.getUniqueId())); // switched on while they play
-			try {
-				var loader = husk.getClass().getClassLoader();
-				var done = Class.forName("net.william278.husksync.event.BukkitSyncCompleteEvent", true, loader).asSubclass(Event.class);
-				var user = done.getMethod("getUser");
-				var uuid = Class.forName("net.william278.husksync.user.User", true, loader).getMethod("getUuid");
-				manager.registerEvent(done, this, EventPriority.MONITOR, (listener, event) -> {
-					try {
-						synced.add((UUID) uuid.invoke(user.invoke(event)));
-					} catch (ReflectiveOperationException e) {
-						throw new EventException(e);
-					}
-				}, plugin);
-			} catch (ReflectiveOperationException | ClassCastException e) {
-				throw new IllegalStateException("This HuskSync version is not supported", e);
-			}
-		}
+		synced = new Synced(plugin);
 		manager.registerEvents(this, plugin);
 		long period = EVERY_MINUTES * 60 * 20L;
 		timer = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
@@ -90,6 +65,7 @@ final class PlayerRestore implements Listener, Tools.Tool {
 		command.remove();
 		Window.close(RestoreGui.class);
 		HandlerList.unregisterAll(this);
+		synced.stop();
 		if (closing) for (Player p : Bukkit.getOnlinePlayers()) if (ready(p)) save(p, "stop");
 		disk.shutdown();
 		try {
@@ -103,12 +79,11 @@ final class PlayerRestore implements Listener, Tools.Tool {
 	@EventHandler(priority = EventPriority.LOWEST)
 	void onQuit(PlayerQuitEvent event) {
 		if (ready(event.getPlayer())) save(event.getPlayer(), "quit");
-		if (synced != null) synced.remove(event.getPlayer().getUniqueId());
 	}
 
 	@EventHandler(priority = EventPriority.LOWEST)
 	void onDeath(PlayerDeathEvent event) {
-		if (synced == null || synced.contains(event.getEntity().getUniqueId())) save(event.getEntity(), "death");
+		if (synced.has(event.getEntity())) save(event.getEntity(), "death");
 	}
 
 	static long time(String save) { return Long.parseLong(save.substring(0, save.indexOf('-'))); }
@@ -227,7 +202,7 @@ final class PlayerRestore implements Listener, Tools.Tool {
 
 	/** A dead player's items lie on the ground, and what is given now would be dropped by the respawn. */
 	private boolean ready(Player p) {
-		return p.isOnline() && !p.isDead() && (synced == null || synced.contains(p.getUniqueId()));
+		return p.isOnline() && !p.isDead() && synced.has(p);
 	}
 
 	private Path file(UUID uuid, String cause) { return players.resolve(uuid.toString()).resolve(System.currentTimeMillis() + "-" + cause + ".json.gz"); }
