@@ -79,7 +79,7 @@ final class Build {
 				"-Dorg.gradle.configuration-cache=false", "-Dorg.gradle.unsafe.configuration-cache=false",
 				// Gradle stays in memory for three hours otherwise.
 				"-Dorg.gradle.daemon.idletimeout=900000",
-				"--console=plain", "--init-script", script.toString(), "assemble");
+				"--console=plain", "--init-script", script.toString(), "build", "-x", "check"); // many projects put their libraries into the JAR only for "build", not for "assemble"
 		// Java 24 and newer complain about Gradle itself otherwise.
 		if (java.version() >= 24) builder.command().add(1, "--enable-native-access=ALL-UNNAMED");
 		builder.directory(folder.toFile()).redirectErrorStream(true).environment().put("JAVA_HOME", java.home().toString());
@@ -227,7 +227,7 @@ final class Build {
 			best.put(jar.plugin, jar);
 			rank.put(jar.plugin, order);
 		});
-		return best.values().stream().sorted(Comparator.comparingLong(Jar::bytes).reversed()).toList(); // the small ones come along with the main one
+		return best.values().stream().sorted(Comparator.comparing(Jar::platform).thenComparing(Comparator.comparingLong(Jar::bytes).reversed())).toList(); // Paper first, and the small ones come along with the main one
 	}
 
 	/** @return null when it is not a plugin */

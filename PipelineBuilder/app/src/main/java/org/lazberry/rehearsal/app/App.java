@@ -35,7 +35,7 @@ public final class App {
 			var window = new AtomicReference<Process>();
 			var gone = new CountDownLatch(1);
 			// Edge stays in the background after its window closes, so the page says when it goes.
-			var web = new Web(session, servers, new Transfers(remote, servers), computers, builds, () -> {
+			var web = new Web(session, servers, new Transfers(remote, servers), computers, builds, new Workshop(computers), () -> {
 				gone.countDown();
 				if (window.get() != null) window.get().destroy();
 			});

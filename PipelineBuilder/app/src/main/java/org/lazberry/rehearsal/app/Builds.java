@@ -63,6 +63,15 @@ final class Builds {
 		newest = folder;
 	}
 
+	/** Shows a project in the editor, at one of its files if that is given, or in the file manager. */
+	void open(String folder, String file, String line, boolean explorer) throws IOException {
+		if (!saved.projects().contains(folder)) throw new IOException("There is no such record.");
+		Path root = Path.of(folder), at = file.isEmpty() ? null : root.resolve(file).normalize();
+		if (at != null && (!at.startsWith(root) || !Files.isRegularFile(at))) throw new IOException("There is no such file: " + file);
+		if (explorer) java.awt.Desktop.getDesktop().open(root.toFile());
+		else Editor.open(root, at, line.matches("\\d{1,7}") ? Integer.parseInt(line) : 1);
+	}
+
 	synchronized void cancel() {
 		if (busy()) last.get(newest).cancel();
 	}

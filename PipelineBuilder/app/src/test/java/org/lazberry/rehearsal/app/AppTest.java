@@ -125,7 +125,7 @@ class AppTest {
 	@Test
 	void onlyTheWindowGetsIn() throws Exception {
 		var servers = new Servers(REMOTE, List.of());
-		var web = new Web(session(), servers, new Transfers(REMOTE, servers), computers(), new Builds(computers(), Path.of("none")), () -> {});
+		var web = new Web(session(), servers, new Transfers(REMOTE, servers), computers(), new Builds(computers(), Path.of("none")), new Workshop(computers()), () -> {});
 		try (var client = HttpClient.newHttpClient()) {
 			String[] address = web.address().split("#");
 			var request = HttpRequest.newBuilder(URI.create(address[0] + "state"));

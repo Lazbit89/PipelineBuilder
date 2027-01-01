@@ -15,6 +15,12 @@ dependencies {
 }
 
 tasks {
+    // New projects get the same Gradle wrapper as this one.
+    processResources {
+        from(rootDir) { include("gradlew", "gradlew.bat"); into("wrapper") }
+        from(rootDir.resolve("gradle/wrapper")) { into("wrapper") }
+    }
+
     test { useJUnitPlatform() }
 
     // A folder with an .exe and its own Java, so nothing else has to be installed.

@@ -27,18 +27,20 @@ final class Web {
 	private final Transfers transfers;
 	private final Computers computers;
 	private final Builds builds;
+	private final Workshop workshop;
 	private final HttpServer server;
 	private final Runnable closed;
 	private volatile long lastSeen = System.nanoTime();
 	private final String token = HexFormat.of().formatHex(new SecureRandom().generateSeed(24));
 
 	/** @param closed called when the window is gone */
-	Web(Session session, Servers servers, Transfers transfers, Computers computers, Builds builds, Runnable closed) throws IOException {
+	Web(Session session, Servers servers, Transfers transfers, Computers computers, Builds builds, Workshop workshop, Runnable closed) throws IOException {
 		this.session = session;
 		this.servers = servers;
 		this.transfers = transfers;
 		this.computers = computers;
 		this.builds = builds;
+		this.workshop = workshop;
 		this.closed = closed;
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
@@ -176,6 +178,25 @@ final class Web {
 				builds.remove(query(exchange, "folder"));
 				send(exchange, 200, "text/plain", "");
 			}
+			case "GET /projects/options" -> send(exchange, 200, "application/json", new Gson().toJson(workshop.options()));
+			case "GET /projects/libraries" -> send(exchange, 200, "application/json", new Gson().toJson(Libraries.ALL));
+			case "GET /projects/folders" -> send(exchange, 200, "application/json", new Gson().toJson(Workshop.folders(query(exchange, "path"))));
+			case "GET /projects/about" -> send(exchange, 200, "application/json", new Gson().toJson(workshop.about(query(exchange, "folder"))));
+			case "POST /projects/start" -> send(exchange, 200, "application/json", new Gson().toJson(workshop.plan(body(exchange, Starter.Order.class))));
+			case "POST /projects/make" -> send(exchange, 200, "application/json", new Gson().toJson(workshop.make(body(exchange, Starter.Order.class))));
+			case "POST /projects/plan" -> send(exchange, 200, "application/json", new Gson().toJson(workshop.plan(query(exchange, "folder"), body(exchange, Workshop.Ask.class))));
+			case "POST /projects/apply" -> {
+				workshop.apply(query(exchange, "folder"), body(exchange, Workshop.Ask.class), query(exchange, "shown"));
+				send(exchange, 200, "text/plain", "");
+			}
+			case "POST /projects/undo" -> {
+				workshop.undo(query(exchange, "folder"));
+				send(exchange, 200, "text/plain", "");
+			}
+			case "POST /projects/open" -> {
+				builds.open(query(exchange, "folder"), query(exchange, "file"), query(exchange, "line"), "true".equals(query(exchange, "explorer")));
+				send(exchange, 200, "text/plain", "");
+			}
 			case "POST /source" -> {
 				var frames = new Gson().fromJson(new String(exchange.getRequestBody().readNBytes(100_000), StandardCharsets.UTF_8), Sources.Frame[].class);
 				send(exchange, 200, "application/json", new Gson().toJson(builds.places(List.of(frames))));
@@ -222,6 +243,10 @@ final class Web {
 			}
 			default -> send(exchange, 404, "text/plain", "There is no such address.");
 		}
+	}
+
+	private static <T> T body(HttpExchange exchange, Class<T> type) throws IOException {
+		return new Gson().fromJson(new String(exchange.getRequestBody().readNBytes(100_000), StandardCharsets.UTF_8), type);
 	}
 
 	private static String resource(String name) throws IOException {
