@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.concurrent.Executors;
 
 /** Serves the page to this computer only. Requests need a token, so other web pages cannot start anything. */
@@ -129,6 +130,10 @@ final class Web {
 			case "POST /projects/remove" -> {
 				builds.remove(query(exchange, "folder"));
 				send(exchange, 200, "text/plain", "");
+			}
+			case "POST /source" -> {
+				var frames = new Gson().fromJson(new String(exchange.getRequestBody().readNBytes(100_000), StandardCharsets.UTF_8), Sources.Frame[].class);
+				send(exchange, 200, "application/json", new Gson().toJson(builds.places(List.of(frames))));
 			}
 			case "POST /build" -> {
 				builds.start(query(exchange, "folder"));

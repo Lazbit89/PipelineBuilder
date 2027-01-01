@@ -101,4 +101,20 @@ class BuildTest {
 		}
 		assertEquals(List.of("Shop"), Projects.find(home).stream().map(Projects.Project::name).toList());
 	}
+
+	@Test
+	void findsTheSourceOfAnError(@TempDir Path home) throws IOException {
+		for (String file : List.of("Shop/src/main/java/a/b/Shop.java", "Shop/other/src/main/java/a/c/Shop.java", "Shop/build/generated/a/b/Price.java", "Old/src/a/b/Shop.java")) {
+			Path path = home.resolve(file);
+			Files.createDirectories(path.getParent());
+			Files.writeString(path, "// " + file + "\npackage " + (file.contains("/c/") ? "a.c" : "a.b") + ";\nclass X {\n\tint x;\n}\n");
+		}
+		var found = Sources.find(List.of(new Sources.Frame("java.lang.Thread", "Thread.java", 9), new Sources.Frame("a.c.Shop", "Shop.java", 4), new Sources.Frame("a.b.Shop$Item", "Shop.java", 99), new Sources.Frame("a.b.Price", "Price.java", 1)),
+				List.of(home.resolve("Gone").toString(), home.resolve("Shop").toString(), home.resolve("Old").toString()));
+		assertEquals(List.of(1, 2), found.stream().map(Sources.Place::frame).toList()); // neither Java's own nor made by the build
+		assertEquals(Path.of("other/src/main/java/a/c/Shop.java").toString(), found.getFirst().path());
+		assertEquals("\tint x;", found.getFirst().code().get(4 - found.getFirst().first()));
+		assertEquals("Shop", found.getLast().project());
+		assertTrue(found.getLast().code().isEmpty());
+	}
 }

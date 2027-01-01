@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -190,20 +191,16 @@ final class Build {
 	}
 
 	private static Problem problem(String file, String number, int column, boolean error, String message) {
-		int line = Integer.parseInt(number), first = Math.max(1, line - 6);
-		List<String> code = List.of();
+		int line = Integer.parseInt(number);
+		var code = new Sources.Code(List.of(), 1);
 		try {
 			Path path = Path.of(file);
 			file = path.toString(); // the compilers do not agree on slashes
-			if (Files.size(path) < 4_000_000) {
-				// Some old sources are not UTF-8; a few odd letters are better than no code.
-				var lines = new String(Files.readAllBytes(path), StandardCharsets.UTF_8).lines().toList();
-				if (line <= lines.size()) code = List.copyOf(lines.subList(first - 1, Math.min(lines.size(), line + 6)));
-			}
-		} catch (IOException | RuntimeException e) {
+			code = Sources.around(path, line);
+		} catch (InvalidPathException e) {
 			// The message alone has to do.
 		}
-		return new Problem(file, line, column, error, message, code, first);
+		return new Problem(file, line, column, error, message, code.lines(), code.first());
 	}
 
 	/** The part Gradle heads with "What went wrong". */

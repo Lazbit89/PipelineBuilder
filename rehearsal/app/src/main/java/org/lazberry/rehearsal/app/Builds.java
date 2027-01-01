@@ -73,5 +73,11 @@ final class Builds {
 		return build.jar(Integer.parseInt(index));
 	}
 
+	/** @return null when there is no project to look in */
+	List<Sources.Place> places(List<Sources.Frame> frames) throws IOException {
+		var projects = saved.projects();
+		return projects.isEmpty() ? null : Sources.find(frames, projects);
+	}
+
 	private boolean busy() { return newest != null && last.containsKey(newest) && last.get(newest).running(); }
 }

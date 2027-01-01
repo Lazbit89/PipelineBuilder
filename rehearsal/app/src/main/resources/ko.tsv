@@ -639,3 +639,6 @@ This is not a Gradle project: it has no settings.gradle or build.gradle file.	Gr
 Cancel the build first.	먼저 빌드를 취소하세요.
 Another build is running. Try again when it is done.	다른 빌드가 진행 중입니다. 끝난 뒤에 하세요.
 The JAR has changed since this build. Build again.	빌드한 뒤 JAR이 바뀌었습니다. 다시 빌드하세요.
+Add the plugin's project, and the code behind this error shows up here.	플러그인의 프로젝트를 추가하면 이 에러가 난 코드가 여기에 나옵니다.
+Changed after the server started, so the line may have moved.	서버를 켠 뒤에 고친 파일이라 줄이 어긋날 수 있습니다.
+The file no longer has this line. The server runs an older version of the code.	지금 파일에는 이 줄이 없습니다. 서버에서는 예전 코드가 돌고 있습니다.
