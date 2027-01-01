@@ -23,16 +23,18 @@ final class Web {
 	private final Session session;
 	private final Servers servers;
 	private final Computers computers;
+	private final Builds builds;
 	private final HttpServer server;
 	private final Runnable closed;
 	private volatile long lastSeen = System.nanoTime();
 	private final String token = HexFormat.of().formatHex(new SecureRandom().generateSeed(24));
 
 	/** @param closed called when the window is gone */
-	Web(Session session, Servers servers, Computers computers, Runnable closed) throws IOException {
+	Web(Session session, Servers servers, Computers computers, Builds builds, Runnable closed) throws IOException {
 		this.session = session;
 		this.servers = servers;
 		this.computers = computers;
+		this.builds = builds;
 		this.closed = closed;
 		server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 		server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
@@ -121,6 +123,22 @@ final class Web {
 				computers.mute(query(exchange, "id"), key, "true".equals(query(exchange, "on")));
 				send(exchange, 200, "text/plain", "");
 			}
+			case "GET /projects" -> send(exchange, 200, "application/json", new Gson().toJson(builds.state(query(exchange, "folder"), query(exchange, "from"))));
+			case "GET /projects/found" -> send(exchange, 200, "application/json", new Gson().toJson(builds.found()));
+			case "POST /projects/add" -> send(exchange, 200, "application/json", new Gson().toJson(builds.add(query(exchange, "folder"))));
+			case "POST /projects/remove" -> {
+				builds.remove(query(exchange, "folder"));
+				send(exchange, 200, "text/plain", "");
+			}
+			case "POST /build" -> {
+				builds.start(query(exchange, "folder"));
+				send(exchange, 200, "text/plain", "");
+			}
+			case "POST /build/cancel" -> {
+				builds.cancel();
+				send(exchange, 200, "text/plain", "");
+			}
+			case "GET /build/jar" -> send(exchange, 200, "application/java-archive", Files.readAllBytes(builds.jar(query(exchange, "folder"), query(exchange, "index"))));
 			case "POST /cancel" -> {
 				session.cancel();
 				send(exchange, 200, "text/plain", "");
@@ -156,8 +174,11 @@ final class Web {
 	}
 
 	private static void send(HttpExchange exchange, int code, String type, String body) throws IOException {
-		byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-		exchange.getResponseHeaders().set("Content-Type", type + "; charset=utf-8");
+		send(exchange, code, type + "; charset=utf-8", body.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static void send(HttpExchange exchange, int code, String type, byte[] bytes) throws IOException {
+		exchange.getResponseHeaders().set("Content-Type", type);
 		exchange.getResponseHeaders().set("Cache-Control", "no-store");
 		exchange.getResponseHeaders().set("X-Frame-Options", "DENY");
 		exchange.sendResponseHeaders(code, bytes.length == 0 ? -1 : bytes.length);

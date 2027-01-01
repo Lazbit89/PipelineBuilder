@@ -31,10 +31,11 @@ public final class App {
 			var remote = new Remote(computers.current());
 			var servers = new Servers(remote, jars("helper.jar", "{gson-*,server-tools}.jar"));
 			var session = new Session(remote, servers, jars("engine.jar", "{gson,snakeyaml}-*.jar"), computers);
+			var builds = new Builds(computers, home.resolve("gradle"));
 			var window = new AtomicReference<Process>();
 			var gone = new CountDownLatch(1);
 			// Edge stays in the background after its window closes, so the page says when it goes.
-			var web = new Web(session, servers, computers, () -> {
+			var web = new Web(session, servers, computers, builds, () -> {
 				gone.countDown();
 				if (window.get() != null) window.get().destroy();
 			});
@@ -52,6 +53,7 @@ public final class App {
 			// An Edge left over from before takes the window over and this process ends at once, so the page has the last word.
 			while (web.seen() && !gone.await(1, TimeUnit.SECONDS)) {}
 			web.stop();
+			builds.cancel();
 			System.exit(0);
 		} catch (Exception e) {
 			JOptionPane.showMessageDialog(null, e.getMessage() == null ? e.toString() : e.getMessage(), "Plugin Rehearsal", JOptionPane.ERROR_MESSAGE);

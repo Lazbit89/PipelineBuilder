@@ -240,14 +240,9 @@ Could not create a folder on the computer.	서버컴에 폴더를 만들지 못�
 Views	화면
 Server	서버
 Developer	개발자
-Developer tools	개발자 도구
-A place for people who write their own plugins. Nothing here works yet; it will be built in this order.	직접 플러그인을 만드는 사람을 위한 공간입니다. 아직 쓸 수 있는 기능은 없고, 아래 순서로 만듭니다.
-Coming in 1.0	1.0에 들어갈 것
 Build	빌드
-Builds a Gradle project and shows the lines of code with errors. The JAR goes straight into a rehearsal.	Gradle 프로젝트를 빌드하고 에러가 난 코드 줄을 보여줍니다. 결과 JAR은 바로 리허설로 넘깁니다.
 Dependency check	의존성 검사
 Tells you about plugins that are missing or have the wrong version.	빠졌거나 버전이 맞지 않는 플러그인을 알려줍니다.
-Coming in 1.1	1.1에 들어갈 것
 New project	새 프로젝트
 Creates the folders and settings files, based on plain Paper or LRF.	기본 Paper나 LRF 중에 골라 폴더와 설정 파일을 만듭니다.
 Add dependencies	의존성 추가
@@ -606,3 +601,41 @@ Animations	애니메이션
 Close	닫기
 Change	변화
 Memory used by the servers	서버가 쓰는 메모리
+Projects	프로젝트
+Add project	프로젝트 추가
+Project folder	프로젝트 폴더
+Coming later	앞으로 들어갈 것
+Looking for Gradle projects on this computer	이 컴퓨터에서 Gradle 프로젝트를 찾는 중
+Found on this computer	이 컴퓨터에서 찾은 프로젝트
+No other Gradle projects were found in your user folder	사용자 폴더에서 다른 Gradle 프로젝트를 찾지 못했습니다
+Build the plugin	플러그인 빌드
+Runs the project's own Gradle {} and makes the JARs. Tests are left out. You can rehearse the result right away.	프로젝트의 Gradle {}로 JAR을 만듭니다. 테스트는 돌리지 않습니다. 결과는 바로 리허설할 수 있습니다.
+Build again	다시 빌드
+Cancel build	빌드 취소
+Building	빌드하는 중
+Starting Gradle	Gradle을 켜는 중
+Built	빌드했습니다
+The build failed	빌드하지 못했습니다
+Cancelled	취소했습니다
+{#} of {#} steps, {}	{#}/{#}단계, {}
+{}, Java {#}	{}, Java {#}
+1 warning	경고 1개
+{#} warnings	경고 {#}개
+1 error	에러 1개
+{#} errors	에러 {#}개
+Rehearse	리허설
+Velocity plugins cannot be rehearsed yet	Velocity 플러그인은 아직 리허설할 수 없습니다
+No plugin came out of this build. Only JARs with a plugin.yml, paper-plugin.yml or velocity-plugin.json count.	이 빌드에서 나온 플러그인이 없습니다. plugin.yml, paper-plugin.yml, velocity-plugin.json이 든 JAR만 셉니다.
+Server to rehearse on	리허설할 서버
+Errors and warnings	에러와 경고
+Code	코드
+Build log	빌드 로그
+Remove this project from the list? Its files stay as they are.	이 프로젝트를 목록에서 뺄까요? 파일은 그대로 남습니다.
+Connect a computer with a Paper server first.	먼저 Paper 서버가 있는 기기를 연결하세요.
+This project has no Gradle wrapper. Run "gradle wrapper" in its folder once, then build again.	이 프로젝트에는 Gradle 래퍼가 없습니다. 프로젝트 폴더에서 "gradle wrapper"를 한 번 실행한 뒤 다시 빌드하세요.
+No Java on this computer can run Gradle {}. Install a JDK up to version {#}.	이 컴퓨터에 Gradle {}를 돌릴 수 있는 Java가 없습니다. {#} 이하 버전의 JDK를 설치하세요.
+There is no such folder: {}	그런 폴더가 없습니다: {}
+This is not a Gradle project: it has no settings.gradle or build.gradle file.	Gradle 프로젝트가 아닙니다. settings.gradle이나 build.gradle 파일이 없습니다.
+Cancel the build first.	먼저 빌드를 취소하세요.
+Another build is running. Try again when it is done.	다른 빌드가 진행 중입니다. 끝난 뒤에 하세요.
+The JAR has changed since this build. Build again.	빌드한 뒤 JAR이 바뀌었습니다. 다시 빌드하세요.
