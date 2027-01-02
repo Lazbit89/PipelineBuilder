@@ -23,7 +23,7 @@ That is all it needs: LRF starts and stops by itself. `onEnable` and `onDisable`
 | `onLrfEnable()` | after every class is made and registered |
 | `onLrfDisable()` | before LRF closes the classes |
 
-This is new in LRF 2.1. A main class that extends `JavaPlugin` and calls `LazberryRegistryFramework.boot(this, Main.class)` in `onEnable` and `cleanUp(this, Main.class)` in `onDisable` works as well: leave it as it is.
+This is new in LRF 2.1, `Menu` and `PlayerStore` in 2.2: look at the version in the build file. A main class that extends `JavaPlugin` and calls `LazberryRegistryFramework.boot(this, Main.class)` in `onEnable` and `cleanUp(this, Main.class)` in `onDisable` works as well: leave it as it is.
 
 ## Classes
 
@@ -96,10 +96,11 @@ They need their library in the JAR (`change_project` adds it) and their place in
 - **Text:** `InfoUtils.info/warn/error(player, "&a… {}", value)` (chat with sound; tags inside values are shown as text), `ColorUtils.chat("&a…")`, `.minimessage`, `.gradient`, `TitleUtil.create`, `BadWords`, `KoreanTypewriter`
 - **Screen:** `BoardUtils.show(player, title, lines)`, `BarCreator`, `Dialogs`, `BookUtils`, `GlowUtils`, `Vignette`, `FireworkCreator`
 - **Items:** `ItemBuilder.of(material).name(…).lore(…).setTag("key", value).build()`, `KeyUtils.get(item, KeyUtils.get("key"), 0)`, `InventoryHelper` (give, has, remove, count), `InventorySerializer`
-- **Windows:** implement `ReadOnlyGui` as the `InventoryHolder`; LRF keeps the items in place. Write only your click listener
+- **Windows:** `new Menu(rows, "&8Title").button(slot, item, click -> …).list(all, icon, (click, each) -> …).fill(item).open(player)`. No listener is needed, `list` makes its own pages (the last row is for the arrows) and `click.menu().refresh()` draws it again. Actions run one tick later, so they may open other windows. Players cannot lay items into a menu: for that, write an `InventoryHolder` and a listener yourself
+- **Data of online players (experimental):** extend `PlayerStore<V>` with `load(player)` and `save(uuid, value)`, which run away from the server thread. `get(player)` is null until `onReady`. Let errors in `load` through: a new value in their place would be saved over the stored one. It does not wait for other servers
 - **Files:** extend `AbstractDataSerializer<V>` with `read` and `write` for data in YAML; `ConfigBuilder`
 - **Game:** `StunUtils`, `AtomicTimer` (countdown in seconds), `Axiom` (chance, randomRange, clamp, areas, `formatCompact`), `Perms.admin(player, "feature")`, `FloodgateUtils`
-- **Code:** `ParseEnum.parse(Material.class, text)`, `Stopwatch.time(name, limitMillis, work)`, `CollectionHandler`, `Partition`, `IDGenerator`
+- **Code:** `ParseEnum.parse(Material.class, text)`, `Stopwatch.time(name, limitMillis, work)`, `CollectionHandler`, `Partition` (`matches(HashSet::new)`, `eachMatch(…).eachUnmatch(…)`), `IDGenerator`
 
 Read the source of one before you use a method that is not named here.
 
