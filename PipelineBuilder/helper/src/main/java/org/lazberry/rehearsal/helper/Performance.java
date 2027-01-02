@@ -12,7 +12,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.DoubleSummaryStatistics;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 
 /** What the plugin has recorded about a server's speed, made small enough to draw. */
@@ -25,9 +28,25 @@ final class Performance {
 	/** @param lags newest first; @param threads who used most in the last minute; @param step milliseconds from one point to the next */
 	record Report(List<Point> points, List<JsonObject> lags, JsonArray threads, double maxMemory, long step) {}
 
+	/** Adds up as it reads, since two weeks are 20,000 lines. */
+	private static final class Sum {
+		private final Map<String, DoubleSummaryStatistics> all = new HashMap<>();
+
+		void add(JsonObject line) {
+			for (String name : List.of("mspt", "worst", "tps", "cpu", "memory", "players"))
+				if (line.has(name)) all.computeIfAbsent(name, key -> new DoubleSummaryStatistics()).accept(line.get(name).getAsDouble());
+		}
+
+		private Double mean(String name) { return all.containsKey(name) ? Math.round(all.get(name).getAverage() * 10) / 10.0 : null; }
+
+		Point point(long t) {
+			return new Point(t, mean("mspt"), all.containsKey("worst") ? all.get("worst").getMax() : null, mean("tps"), mean("cpu"), mean("memory"), mean("players"));
+		}
+	}
+
 	static Report read(Path folder, int hours, long now) throws IOException {
 		long from = now - hours * 3_600_000L, step = hours <= 1 ? 60_000 : hours <= 24 ? 300_000 : 1_800_000;
-		var buckets = new TreeMap<Long, List<JsonObject>>();
+		var buckets = new TreeMap<Long, Sum>();
 		var lags = new TreeMap<Long, JsonObject>(); // one that was stuck is written again when it ended
 		JsonObject last = null;
 		var zone = ZoneId.systemDefault();
@@ -50,21 +69,15 @@ final class Performance {
 						if (lags.size() > LAGS) lags.remove(lags.firstEntry().getKey());
 					} else {
 						last = line;
-						buckets.computeIfAbsent(t / step * step, key -> new ArrayList<>()).add(line);
+						buckets.computeIfAbsent(t / step * step, key -> new Sum()).add(line);
 					}
 				}
 			}
 		}
 		var points = new ArrayList<Point>();
-		buckets.forEach((t, lines) -> points.add(new Point(t, mean(lines, "mspt"), lines.stream().filter(line -> line.has("worst")).map(line -> line.get("worst").getAsDouble()).max(Double::compare).orElse(null),
-				mean(lines, "tps"), mean(lines, "cpu"), mean(lines, "memory"), mean(lines, "players"))));
+		buckets.forEach((t, sum) -> points.add(sum.point(t)));
 		return new Report(points, new ArrayList<>(lags.descendingMap().values()), last == null ? new JsonArray() : last.getAsJsonArray("threads"),
 				last == null ? 0 : last.get("maxMemory").getAsDouble(), step);
-	}
-
-	private static Double mean(List<JsonObject> lines, String name) {
-		var mean = lines.stream().filter(line -> line.has(name)).mapToDouble(line -> line.get(name).getAsDouble()).average();
-		return mean.isEmpty() ? null : Math.round(mean.getAsDouble() * 10) / 10.0;
 	}
 
 	private Performance() {}

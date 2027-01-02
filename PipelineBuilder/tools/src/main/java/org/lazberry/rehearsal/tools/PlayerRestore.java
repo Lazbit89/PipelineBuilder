@@ -92,9 +92,10 @@ final class PlayerRestore implements Listener, Tools.Tool {
 
 	/** Opens the saves of that player up to that time. */
 	void show(Player viewer, String name, long until) {
+		var known = Bukkit.getOfflinePlayerIfCached(name);
 		disk.execute(() -> {
 			try {
-				Path folder = folderOf(name);
+				Path folder = folderOf(name, known == null ? null : known.getUniqueId());
 				var saves = folder == null ? new ArrayList<String>() : saves(folder);
 				saves.removeIf(save -> time(save) > until);
 				String shown = folder == null ? name : Files.readString(folder.resolve("name"));
@@ -128,8 +129,13 @@ final class PlayerRestore implements Listener, Tools.Tool {
 		Words.tell(viewer, "§cCould not read the saves. Check the server log.");
 	}
 
-	/** @return null when nothing is saved; a name that two accounts have had belongs to the one seen last */
-	private Path folderOf(String name) throws IOException {
+	/** @param known who the server knows by that name, or null; @return null when nothing is saved; a name that two accounts have had belongs to the one seen last */
+	private Path folderOf(String name, UUID known) throws IOException {
+		if (known != null) {
+			// Else the name of everyone who ever played is read.
+			Path folder = players.resolve(known.toString());
+			if (Files.exists(folder.resolve("name")) && Files.readString(folder.resolve("name")).equalsIgnoreCase(name) && !saves(folder).isEmpty()) return folder;
+		}
 		Path found = null;
 		long last = -1;
 		try (var folders = Files.newDirectoryStream(players)) {

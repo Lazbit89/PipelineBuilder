@@ -230,7 +230,9 @@ const FORWARD=['Check','Notice','Shut down','Back up','Swap','Start up','Watch']
 const going=d=>!d.outcome&&server()?.busy,deployLook=d=>d.outcome?OUTCOME[d.outcome]:going(d)?['In progress','','']:['Cut off','bad','x'];
 function deploySteps(d){const at=d?FORWARD.indexOf(d.step):-1,back=d&&(d.reverting||d.step=='Roll back'),all=back?[...FORWARD,'Roll back']:FORWARD,now=back?all.length-1:at,over=d&&d.outcome;
  nodes(all.map((s,i)=>{const c=!d?'':over=='DONE'||i<now&&!back?'done':back&&i<now?'done':i==now?(over=='REVERTED'?'done':over||!going(d)?(over=='STOPPED'?'unknown':'fail'):'now'):'';return[s,c]}))}
-async function loadDeploys(){const id=srv,mine=turn;try{const next=await ask({op:'deploys',id});if(mine!=turn)return;deploys=next.map(d=>({...d,step:d.step&&english(d.step),message:d.message&&english(d.message)}));deploysOf=id}catch(e){}}
+let deploysAt=0,deploysBusy=false;
+/** They only change while one runs, and each is a file of its own. */
+async function loadDeploys(){const id=srv,mine=turn,busy=server().busy;if(deploysOf==id&&!busy&&!deploysBusy&&Date.now()-deploysAt<10000)return;try{const next=await ask({op:'deploys',id});if(mine!=turn)return;deploys=next.map(d=>({...d,step:d.step&&english(d.step),message:d.message&&english(d.message)}));deploysOf=id;deploysBusy=busy;deploysAt=Date.now()}catch(e){}}
 /** Redraws only what changed, so the keyboard does not lose its place. */
 function put(q,html){const e=$(q);if(e.dataset.html==html)return;const a=document.activeElement,k=e.contains(a)&&(a.dataset.srv?`[data-srv="${a.dataset.srv}"]`:a.dataset.project!=null?`[data-project="${CSS.escape(a.dataset.project)}"]`:a.dataset.file!=null?`[data-file="${CSS.escape(a.dataset.file)}"]`:a.dataset.mark!=null?`[data-mark="${CSS.escape(a.dataset.mark)}"]`:a.dataset.perm!=null?`[data-perm="${CSS.escape(a.dataset.perm)}"]`:a.dataset.edit?`[data-edit="${CSS.escape(a.dataset.edit)}"]`:a.dataset.host!=null?`[data-host="${CSS.escape(a.dataset.host)}"]`:a.dataset.prob?`[data-prob="${CSS.escape(a.dataset.prob)}"]`:a.dataset.id&&`[data-id="${a.dataset.id}"]`);e.dataset.html=html;e.innerHTML=html;if(k)e.querySelector(k)?.focus()}
 /** The buttons of the server that make sense right now. The one at work wears a turning ring; the others leave. */
@@ -574,7 +576,7 @@ const ask=async request=>(await call('/servers',{method:'POST',body:JSON.stringi
 function long(ms){const m=Math.max(0,Math.floor(ms/60000));return tr(m<60?m+'m':m<1440?`${Math.floor(m/60)}h ${m%60}m`:`${Math.floor(m/1440)}d ${Math.floor(m/60)%24}h`)}
 /** A console that was open stays as it is, so coming back shows it at once and only the lines since then are fetched. */
 const kept=new Map();
-function keep(){if(view=='srv'&&from>=0&&server()){const log=$('.log');kept.set(srv,{e:$('.console'),book,from,run:server().startedAt,top:atEnd(log)?-1:log.scrollTop})}}
+function keep(){if(view=='srv'&&from>=0&&server()){const log=$('.log');kept.set(srv,{e:$('.console'),book,from,run:server().startedAt,top:atEnd(log)?-1:log.scrollTop});if(kept.size>3)kept.delete(kept.keys().next().value)}}
 /** More than once, since a block gets its real height only once it is in sight. */
 let ending;
 function toEnd(log,again=3){cancelAnimationFrame(ending);log.scrollTop=log.scrollHeight;if(again)ending=requestAnimationFrame(()=>toEnd(log,again-1))}
@@ -620,11 +622,11 @@ const levelOf=word=>/^(ERROR|FATAL|SEVERE)$/.test(word)?'E':/^WARN/.test(word)?'
 function addLine(raw,log){const t=raw.replace(/\x1b\[[\d;]*m/g,'').replace(/\r$/,''),h=LINE.exec(t),old=book.last;
  const level=h&&levelOf(h[2]);
  if(!h||old&&level==old.level&&level!='I'&&TRACE.test(h[4])){ // belongs to the entry above
-  if(!old){if(t.trim())show1('','','',t,log);return}if(old.repeat||old.more.length>=300)return;old.more.push(h?h[4]:t);old.stale=true;return}
+  if(!old){if(t.trim())show1('','','',t,log);return}if(old.repeat||old.more.length>=300)return;if(old.level!='I')book.changed=true;old.more.push(h?h[4]:t);old.stale=true;return}
  const [,time,,source='',text]=h,name=source.split('.').pop()||'Server',key=keyOf(level,source||'Server',text);
  if(level=='I'){if(old&&old.level=='I'&&old.key==text+source&&!old.more.length){old.n++;old.end=time;count(old);return}
   book.last={...show1(time,name,kindOf(level,text),text,log,source),level,key:text+source,n:1,more:[]};return}
- let p=book.problems.get(key);if(!p)book.problems.set(key,p={key,level,name,text,n:0});p.n++;p.end=time;
+ book.changed=true;let p=book.problems.get(key);if(!p)book.problems.set(key,p={key,level,name,text,n:0});p.n++;p.end=time;
  // A burst stays one row; the same problem much later gets its own, so what happened around it can be read.
  const near=p.row&&(p.row.isConnected||p.row.parentNode)&&Math.abs(seconds(time)-seconds(p.at.end))<300;
  if(near){p.at.n++;p.at.end=time;count(p.at);book.last={level,repeat:true,more:[]};return}
@@ -639,10 +641,13 @@ function finish(e){if(!e||!e.stale)return;e.stale=false;while(e.more.length&&!e.
  if(e.level=='I'&&e.more.length>8){e.row.classList.add('long');const m=e.row.querySelector('.m');m.setAttribute('role','button');m.tabIndex=0;m.setAttribute('aria-expanded',e.row.classList.contains('open'))}}
 function print(c){if(!c||view!='srv'&&!$('.console .log'))return;const log=$('.log'),end=atEnd(log);if(c.reset){log.textContent='';book={last:null,problems:new Map()}}from=c.next;if(!c.text){if(c.reset)problems();return}
  const more=document.createDocumentFragment();for(const raw of c.text.replace(/\n$/,'').split('\n')){const e=book.last;addLine(raw,more);if(book.last!=e)finish(e)}finish(book.last);
- const fresh=[...more.children];const had=log.getElementsByClassName('r');let extra=had.length+fresh.length-4000;if(extra>0)for(const row of[...had,...fresh]){if(!extra)break;if(!row.classList.contains('p')){row.remove();extra--}}
+ const fresh=[...more.children];const had=log.getElementsByClassName('r'),all=[...had,...fresh],bad=all.filter(r=>r.classList.contains('p'));
+ // Warnings and errors outlast the rest, but not without end. A kind goes with its newest row.
+ for(const row of bad.slice(0,-1000)){row.remove();const p=book.problems.get(row.dataset.key);if(p?.row==row)book.problems.delete(p.key)}
+ let extra=all.length-Math.max(0,bad.length-1000)-4000;if(extra>0)for(const row of all){if(!extra)break;if(!row.classList.contains('p')){row.remove();extra--}}
  // in blocks, so that the browser can skip the ones out of sight
  let k=log.lastElementChild;for(const row of[...more.children]){if(!k||k.children.length>=100)log.append(k=Object.assign(document.createElement('div'),{className:'k'}));k.append(row)}for(const x of[...log.children])if(!x.firstChild)x.remove();
- if(c.reset&&!still())log.animate([{opacity:0},{}],{duration:260,easing:'ease-out'});if(!c.reset&&fresh.length<30&&!still())fresh.forEach(e=>e.animate([{opacity:0,transform:'translateX(-6px)'},{}],{duration:260,easing:'ease-out'}));if($('#seek')?.value)seek(fresh,true);problems();if(end||c.reset)toEnd(log)}
+ if(c.reset&&!still())log.animate([{opacity:0},{}],{duration:260,easing:'ease-out'});if(!c.reset&&fresh.length<30&&!still())fresh.forEach(e=>e.animate([{opacity:0,transform:'translateX(-6px)'},{}],{duration:260,easing:'ease-out'}));if($('#seek')?.value){if(marks?.size>5000)for(const m of marks)if(!m.startContainer.isConnected)marks.delete(m);seek(fresh.filter(r=>r.isConnected),true)}if(c.reset||book.changed){book.changed=false;problems()}if(end||c.reset)toEnd(log)}
 /** A cookie, because the page gets another port at every start and only cookies outlive that. */
 const listed=()=>!document.cookie.includes('list=off');
 /** What the server had logged before the version that was deployed last: {version, keys}, or null without such a deploy. The run and the end of a deploy can change it. */
@@ -711,7 +716,7 @@ async function backupOp(b){const what=b.dataset.what,x=backups.find(y=>y.file==w
  const id=srv;if(x&&!await sure(op=='restoreBackup'?`${server().name}: ${tr(`Take the server folder back to ${stamp(x.time)}?`)}\n\nWorlds, plugins and settings lose everything that changed since then. The current folder is not deleted and stays in the list. Databases are not restored.`:`Delete the ${x.bytes?'backup':'folder'} of ${stamp(x.time)}? This cannot be undone.`,op=='restoreBackup'?'Restore':'Delete',true)||srv!=id)return;
  work(b,true);try{await ask({op,id,what})}catch(e){tell(e.message)}work(b,false);turn++;$('#bdo').dataset.html=$('#blist').dataset.html='';panelPoll()}
 let perf=null,perfOf='',perfAt=0,hours=1,lagAt=null;
-async function loadPerformance(){const key=srv+hours,mine=turn;if(perfOf==key&&Date.now()-perfAt<10000)return;try{const next=await ask({op:'performance',id:srv,hours});if(mine!=turn)return;perf=next;perfOf=key;perfAt=Date.now()}catch(e){}}
+async function loadPerformance(){const key=srv+hours,mine=turn;if(perfOf==key&&Date.now()-perfAt<(hours==1?10000:60000))return;try{const next=await ask({op:'performance',id:srv,hours});if(mine!=turn)return;perf=next;perfOf=key;perfAt=Date.now()}catch(e){}}
 const clock=t=>new Date(t).toLocaleString(LOCALE,{...(hours>24?{month:'numeric',day:'numeric'}:{}),hour:'2-digit',minute:'2-digit',hour12:false}),CHARTS=[['mspt','Average tick time','ms',50],['cpu','CPU','%'],['memory','Memory','MB'],['players','Players','']];
 /** The area between a line and the bottom, for each unbroken piece. */
 const dusk=d=>d.split('M').filter(Boolean).map(p=>{const at=[...p.matchAll(/(-?[\d.]+) -?[\d.]+/g)];return `M${p}L${at.at(-1)[1]} 110L${at[0][1]} 110z`}).join('');

@@ -397,9 +397,11 @@ final class GameServer {
 
 	/** Whole lines only, so no letter is cut in half. */
 	private Chunk read(long from) throws IOException {
-		byte[] bytes = new byte[CHUNK];
+		byte[] bytes;
 		int length;
 		try (var in = new RandomAccessFile(console.toFile(), "r")) {
+			// Mostly nothing is new, and this is asked many times a second.
+			bytes = new byte[(int) Math.clamp(in.length() - from, 0, CHUNK)];
 			in.seek(from);
 			length = Math.max(0, in.read(bytes));
 		}
