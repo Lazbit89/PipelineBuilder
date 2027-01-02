@@ -102,6 +102,7 @@ final class Helper {
 				return new State(views,
 						server == null ? null : server.console(request.has("from") ? request.get("from").getAsLong() : -1), Files.exists(SERVICE), totalMemoryMb(), System.currentTimeMillis(), making);
 			}
+			case "console" -> { return server(request).console(request.get("from").getAsLong()); } // asked ten times a second, so nothing else
 			case "found" -> {
 				return Finder.find(List.of(Path.of(System.getProperty("user.home")), Path.of("/opt"), Path.of("/srv")),
 						servers.values().stream().map(server -> server.entry.folder()).toList(), totalMemoryMb());
