@@ -773,6 +773,8 @@ Delete {} files and folders?	파일과 폴더 {}개를 지울까요?
 Everything in the folders is deleted too. This cannot be undone.	폴더 안의 내용도 모두 지워지고, 되돌릴 수 없습니다.
 Moved 1 item to {}	1개를 {} 폴더로 옮겼습니다
 Moved {} items to {}	{}개를 {} 폴더로 옮겼습니다
+Renamed to {}	{}(으)로 이름을 바꿨습니다
+You will not be warned about this again	이 문제는 다시 경고하지 않습니다
 Unpack	압축 풀기
 Unpack here	여기에 압축 풀기
 Unpack {}?	{}: 압축을 풀까요?
