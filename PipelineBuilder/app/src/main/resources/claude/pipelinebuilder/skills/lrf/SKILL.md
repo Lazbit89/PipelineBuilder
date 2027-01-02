@@ -9,6 +9,22 @@ LRF finds the classes of a plugin, makes one object of each, puts what they need
 
 This guide is for version 2 of the package `org.lazberry.lrf`. A project that imports `Framework.…` or `org.lazberry.xmaslegacy.…` has another framework, with other rules: follow the code around you there. Never mix them.
 
+## Main class
+
+```java
+public final class CoinsPlugin extends LazberryRegistryFramework {}
+```
+
+That is all it needs: LRF starts and stops by itself. `onEnable` and `onDisable` are final. Override these only when there is something to do:
+
+| Method | Runs |
+|---|---|
+| `onLrfLoad()` | before LRF makes any class: the place for `registerExternalBean` |
+| `onLrfEnable()` | after every class is made and registered |
+| `onLrfDisable()` | before LRF closes the classes |
+
+This is new in LRF 2.1. A main class that extends `JavaPlugin` and calls `LazberryRegistryFramework.boot(this, Main.class)` in `onEnable` and `cleanUp(this, Main.class)` in `onDisable` works as well: leave it as it is.
+
 ## Classes
 
 Annotations are in `org.lazberry.lrf.annotation`, utilities in `org.lazberry.lrf.util`, `Database` in `org.lazberry.lrf.sql`, `Redis`, `Network` and `Transfer` in `org.lazberry.lrf.redis`. Everything else is in `org.lazberry.lrf`.
@@ -63,7 +79,7 @@ public final class CoinsCommand extends CommandGroup { // players only; args[0] 
 | order | rarely needed: a class starts after the ones in its constructor and stops before them. `@Priority(InitiatePriority.FAST)` on the class: first to start, last to stop |
 | only on some servers | `@Components.Include(type = ServerType.LOBBY)` or `(server = "skyblock")`, `@Components.Exclude`; the name is `server-type` in config.yml, default `main` |
 | only under a condition | `@Conditional(WithVault.class)`, a `ConditionalRegistry` |
-| something LRF cannot make | `LazberryRegistryFramework.registerExternalBean(Type.class, object)` before `boot` |
+| something LRF cannot make | `registerExternalBean(Type.class, object)` in `onLrfLoad()`, or before `boot` |
 | the plugin in code LRF did not make | `LazberryRegistryFramework.plugin()` |
 
 ## Parts that turn on when a constructor asks for them
@@ -98,6 +114,6 @@ Read the source of one before you use a method that is not named here.
 - **`@ConfigValue` is read once**, at the start. For a reload command read `plugin.getConfig()`.
 - **No circles:** if two classes need each other, move what they share to a third.
 - **Only top-level classes** in the package of the main class or below are found.
-- **Do not register by hand** what LRF registers: no `registerEvents` or `setExecutor` for its classes, or events run twice. `plugin.yml` needs no commands and `boot` puts out `config.yml`.
+- **Do not register by hand** what LRF registers: no `registerEvents` or `setExecutor` for its classes, or events run twice. `plugin.yml` needs no commands and LRF puts out `config.yml`.
 - **In a constructor** other classes may not have started yet: use them from `init()` on.
 - **LRF must be inside the JAR under another name** (`relocate("org.lazberry.lrf", …)`), because it keeps static state. Projects made with `new_project` do this already.

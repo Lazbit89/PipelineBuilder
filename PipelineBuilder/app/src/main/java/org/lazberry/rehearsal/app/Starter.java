@@ -38,7 +38,7 @@ final class Starter {
 		String file = sources + "/" + main + ".java";
 		sheet.write(file, "package " + order.packageName + ";\n\n" + (framed ? LRF_MAIN : MAIN).replace("NAME", main));
 		var module = new Workshop.Module("", "build.gradle.kts", resources, "plugin.yml", file, minecraft.java());
-		if (framed) Workshop.bundle(sheet, module, "com.github.lazberry89:LazberryRegistryFramework:v2.0.0", "org.lazberry.lrf", true, order.packageName, libraries);
+		if (framed) Workshop.bundle(sheet, module, "com.github.lazberry89:LazberryRegistryFramework:v2.1.0", "org.lazberry.lrf", true, order.packageName, libraries);
 		for (String id : order.libraries == null ? List.<String>of() : order.libraries) Workshop.add(sheet, module, Libraries.get(id), false, order.packageName, libraries);
 		var spot = new Code.Spot(sources, resources, "plugin.yml", order.packageName, file, framed ? LRF : null, PLUGIN);
 		for (var piece : order.pieces == null ? List.<Code.Piece>of() : order.pieces) Code.add(sheet, spot, piece);
@@ -127,19 +127,9 @@ final class Starter {
 				}
 			}
 			""", LRF_MAIN = """
-			import org.bukkit.plugin.java.JavaPlugin;
 			import org.lazberry.lrf.LazberryRegistryFramework;
 
-			public final class NAME extends JavaPlugin {
-				@Override
-				public void onEnable() {
-					LazberryRegistryFramework.boot(this, NAME.class);
-				}
-
-				@Override
-				public void onDisable() {
-					LazberryRegistryFramework.cleanUp(this, NAME.class);
-				}
+			public final class NAME extends LazberryRegistryFramework {
 			}
 			""";
 

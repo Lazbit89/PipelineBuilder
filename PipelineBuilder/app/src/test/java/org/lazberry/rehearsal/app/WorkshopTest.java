@@ -88,6 +88,19 @@ class WorkshopTest {
 	}
 
 	@Test
+	void addsCodeToAnLrfProjectWithoutTouchingItsMainClass() throws IOException {
+		String main = "package a.b;\n\nimport org.lazberry.lrf.LazberryRegistryFramework;\n\npublic final class Homes extends LazberryRegistryFramework {\n}\n";
+		var sheet = new Sheet(null);
+		sheet.write("Homes.java", main);
+		sheet.write("res/plugin.yml", "name: Homes\n");
+		var spot = new Code.Spot("src", "res", "plugin.yml", "a.b", "Homes.java", Starter.LRF, Starter.PLUGIN);
+		for (var piece : List.of(new Code.Piece("command", "HomeCommand", "home"), new Code.Piece("listener", "Joins", "join"), new Code.Piece("task", "Saver", "60"), new Code.Piece("config", "Settings", ""))) Code.add(sheet, spot, piece);
+		assertEquals(main, sheet.read("Homes.java"));
+		assertTrue(sheet.read("src/Settings.java").contains("@ConfigValue"));
+		assertTrue(sheet.read("res/config.yml").contains("settings:"));
+	}
+
+	@Test
 	void refusesNamesThatWouldNotWork() {
 		for (var wrong : List.of(new String[]{"homes", "com.example"}, new String[]{"../X", "com.example"}, new String[]{"Homes", "com.class.x"}, new String[]{"Homes", "homes"}))
 			assertThrows(IOException.class, () -> Starter.plan(new Starter.Order(wrong[0], wrong[1], "", "1.21.11", "paper", null, null), MINECRAFT, null, null), wrong[0]);

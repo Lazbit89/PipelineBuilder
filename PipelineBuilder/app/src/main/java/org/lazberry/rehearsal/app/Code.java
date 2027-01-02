@@ -64,7 +64,9 @@ final class Code {
 				String yml = spot.resources + "/config.yml", now = sheet.read(yml), key = Character.toLowerCase(piece.name.charAt(0)) + piece.name.substring(1);
 				if (now != null && now.matches("(?s)(.*\\n)?" + key + ":.*")) throw new IOException("config.yml has a part \"" + key + "\" already.");
 				sheet.write(yml, Edit.append(now == null ? "" : now, key + ":\n  greeting: Hello\n  limit: 10", false));
-				if (main == null || !main.contains("saveDefaultConfig")) main = main(main, true, "saveDefaultConfig();");
+				// A class that extends LRF has no onEnable of its own, and LRF puts out config.yml itself.
+				boolean done = main != null && (main.contains("saveDefaultConfig") || spot.lrf != null && main.contains("extends LazberryRegistryFramework"));
+				if (!done) main = main(main, true, "saveDefaultConfig();");
 				if (spot.lrf == null) main = main(main, false, "getLogger().info(" + piece.name + ".read(getConfig()).greeting());");
 				yield (spot.lrf == null ? CONFIG : LRF_CONFIG).replace("KEY", key);
 			}
