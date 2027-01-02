@@ -1,150 +1,149 @@
 # PipelineBuilder
 
-> 마인크래프트 서버를 운영하는 앱. 서버를 켜고 관리하며, 플러그인을 복제 서버에서 먼저 돌려보고, 안전할 때만 배포하고, 문제가 생기면 되돌린다.
+> An app for running Minecraft servers. Start and manage your servers, try a plugin on a cloned server first, deploy it only when it is safe, and go back when something breaks.
 
-마인크래프트 서버 운영에서는 MCSManager를 대신하는 것이 목표입니다.
+For Minecraft servers, the goal is to replace MCSManager.
 
-이 문서는 개발의 기준입니다. 여기 없는 기능은 만들지 않습니다. 범위를 바꾸려면 코드보다 이 문서를 먼저 고칩니다.
+This document is the baseline for development. What is not in here does not get built. To change the scope, change this document before the code.
 
-**상태:** 앱에서 서버컴을 SSH로 연결하고, 그 안의 서버를 찾아 등록하거나 새로 만들고, 켜고 끄고, 메모리와 포트와 `server.properties`를 바꾸고, 고른 서버로 리허설하고, 통과한 JAR을 배포할 수 있습니다. 배포한 버전이 고장 나면 이전 JAR과 설정으로 자동으로 되돌립니다. 배포는 시험 서버에서만 확인했습니다. 리허설은 Paper와 Purpur처럼 Paper를 바탕으로 한 서버만 되고, 앱에서 켠 서버라면 끄지 않고도 됩니다. MCSManager 등 다른 곳에서 켠 서버는 꺼야 합니다. DB를 복제하는 리허설은 `config.json`을 직접 적은 서버 1대만 됩니다. 나머지 기능은 아직 없습니다.
+**Status:** The app connects to a server computer over SSH, finds and registers the servers on it or makes new ones, starts and stops them, changes memory, port and `server.properties`, rehearses on the server you pick, and deploys a JAR that passed. When a deployed version breaks, it goes back to the previous JAR and settings by itself. Deploying has only been checked on test servers. Rehearsals work only for Paper and servers based on it, such as Purpur. A server started from the app can stay on meanwhile; one started elsewhere, such as in MCSManager, has to be stopped. Rehearsing with a cloned database works only for the one server written into `config.json` by hand. The other features do not exist yet.
 
-## 타겟
+## Who it is for
 
-- **핵심:** 자체 플러그인을 개발하면서 서버도 운영하는 1~5명 규모의 팀
-- **다음:** 외주 플러그인 개발자, 플러그인을 배포·판매하는 개발자, 코딩을 모르는 서버 운영자
-- **대상 아님:** 친구끼리 하는 소규모 서버, 일반 앱·웹 개발자
+- **Core:** teams of 1 to 5 people who write their own plugins and run the servers too
+- **Next:** freelance plugin developers, developers who publish or sell plugins, server owners who do not code
+- **Not for:** small servers among friends, developers of ordinary apps and websites
 
-첫 테스트 대상은 XmasLegacy의 Paper 서버입니다.
+The first one to test it on is the Paper server of XmasLegacy.
 
-## 핵심 흐름
+## The main flow
 
 ```text
-빌드 → 의존성 검사 → 리허설 → 판정 → 백업 → 배포 → 재시작 → 정상 작동 확인
-                                                                  └ 실패 시 자동 복구
+build → dependency check → rehearsal → verdict → backup → deploy → restart → check that it works
+                                                                                └ if not, automatic rollback
 ```
 
-## 1.0 범위
+## Scope of 1.0
 
-지원 환경은 **Linux 서버컴, 그 안의 Paper 계열(Paper, Purpur 등)과 Folia, Velocity 서버, Gradle 프로젝트**입니다. 서버컴과 서버 모두 여러 대 등록할 수 있고, 화면은 서버컴을 한 번에 하나씩 보여줍니다. Velocity와 Folia는 서버 관리, 파일과 백업만 지원합니다. Folia는 전용 플러그인만 켜서 리허설과 관리 도구를 쓸 수 없습니다.
+Supported: **a Linux server computer, the servers on it based on Paper (Paper, Purpur and others), Folia and Velocity, and Gradle projects.** You can register several server computers and several servers; the screen shows one computer at a time. Velocity and Folia get server management, files and backups only. Folia runs only plugins made for it, so rehearsals and admin tools do not work there.
 
-| 기능 | 하는 일 |
+| Feature | What it does |
 |---|---|
-| 빌드 | 내 PC의 Gradle 프로젝트를 빌드하고 실제 진행 상황과 에러가 난 코드 줄을 보여준다. 나온 JAR은 바로 리허설로 넘긴다 |
-| 의존성 검사 | 리허설할 JAR을 고르면 바로 `plugin.yml` 등을 읽어, 빠진 플러그인과 안 맞는 마인크래프트·Java 버전을 경고한다 |
-| 리허설 | 서버 복제본에서 기존 버전과 새 버전을 같은 조건으로 실행해 비교한다 |
-| 판정 | 새 에러, 꺼진 플러그인, CPU, 메모리, TPS/MSPT를 근거로 통과·주의·위험을 표시한다 |
-| 배포와 복구 | 백업, 전송, 재시작, 확인을 하고 실패하면 이전 JAR과 설정으로 되돌린다 |
-| 서버컴 연결 | 앱에서 SSH 주소로 연결하고, 서버컴 안의 마크 서버를 찾아 등록한다. 여러 대를 등록해 대시보드나 사이드바에서 골라 쓴다. 비밀번호는 SSH 키를 등록할 때 한 번만 쓰고 저장하지 않는다 |
-| 서버 만들기 | 서버컴의 원하는 폴더에 새 Paper, Purpur, Folia, Velocity 서버를 만든다. 버전, 메모리, 포트, 켤 기능을 화면에서 고른다. JAR은 PaperMC와 Purpur 공식 주소에서 받아 해시를 확인한다 |
-| 서버 관리 | 켜기, 끄기, 재시작, 콘솔, 상태, 죽었을 때 자동 재시작 |
-| 파일 | 서버 폴더를 앱에서 보고, 내 PC의 파일을 끌어다 놓아 올리고 내려받는다. 여러 개를 골라 한꺼번에 옮기고, 지우고, 내려받으며 ZIP을 푼다. 리눅스 권한을 보여주고 목록에서 골라 바꾼다. 텍스트 파일은 바로 고친다 |
-| 백업 | 서버를 자동으로 백업하고 되돌린다 |
-| 관리 도구 | 플레이어 복구, 성능 감시, 인벤토리 조회와 편집, 접속자 관리(추방, 밴, 행동 제한)를 앱에서 필요한 것만 켠다. 플레이어를 다루는 도구는 게임 안에서 쓴다 |
-| 로그 보기 | 실시간 보기, 검색, 필터, 문제 목록, 반복 에러 묶기, 다시 경고하지 않기, 이번 배포 후 처음 나온 에러 표시, 소스 줄로 이동 |
+| Build | Builds a Gradle project on your PC, and shows the real progress and the line of code that failed. The JAR goes straight to a rehearsal |
+| Dependency check | When you pick a JAR to rehearse, reads `plugin.yml` and the like at once, and warns about missing plugins and Minecraft or Java versions that do not fit |
+| Rehearsal | Runs the old and the new version under the same conditions on a clone of the server, and compares them |
+| Verdict | Shows pass, caution or danger, based on new errors, disabled plugins, CPU, memory and TPS/MSPT |
+| Deploy and rollback | Backs up, sends, restarts and checks. When it fails, goes back to the previous JAR and settings |
+| Connecting a server computer | Connects to an SSH address from the app, and finds and registers the Minecraft servers there. Register several and pick one in the dashboard or the sidebar. A password is used once to register the SSH key, and never stored |
+| Making a server | Makes a new Paper, Purpur, Folia or Velocity server in any folder of the server computer. Version, memory, port and features are picked on the screen. The JAR comes from the official addresses of PaperMC and Purpur, and its hash is checked |
+| Managing servers | Start, stop, restart, console, status, and automatic restart after a crash |
+| Files | Browse the folder of a server in the app, drop files from your PC to upload them, and download. Pick several to move, delete or download at once, and unpack ZIPs. Shows Linux permissions, changed by picking from a list. Text files are edited right there |
+| Backups | Backs up servers automatically and restores them |
+| Admin tools | Restoring players, watching performance, viewing and editing inventories, and managing who is online (kick, ban, limit what they can do). Turn on only what you need in the app. Tools that deal with players are used in the game |
+| Logs | Live view, search, filters, a list of problems, repeated errors grouped, "don't warn again", a mark on errors that first appeared after this deploy, and a jump to the source line |
 
-### 완료 기준
+### Done when
 
-XmasLegacy의 Paper 서버를 대상으로 다음이 모두 되어야 1.0입니다.
+1.0 is done when all of this works with the Paper server of XmasLegacy:
 
-1. 정상 버전은 빌드부터 배포 후 확인까지 끝난다.
-2. 일부러 고장 낸 버전은 리허설에서 막힌다.
-3. 배포 후 고장 나면 이전 JAR과 설정으로 자동 복구된다.
-4. 리허설 중 실제 Redis, DB, 디스코드, 후원 지급에 아무 영향이 없다.
-5. MCSManager를 일주일 동안 꺼 두고 서버 4대(Main, wild, Lobby, Velocity)를 운영할 수 있다.
-6. 게임 안에서 플레이어를 예전 시각의 상태로 복구하고, 그 복구도 되돌릴 수 있다.
+1. A good version goes all the way from the build to the check after the deploy.
+2. A version broken on purpose is stopped in the rehearsal.
+3. When something breaks after a deploy, the previous JAR and settings come back automatically.
+4. A rehearsal has no effect at all on the real Redis, database, Discord or donation rewards.
+5. Four servers (Main, wild, Lobby, Velocity) can be run for a week with MCSManager turned off.
+6. In the game, a player can be restored to how they were at an earlier time, and that restore can be undone.
 
-## 이후 버전
+## Later versions
 
-| 버전 | 내용 |
+| Version | Contents |
 |---|---|
-| 1.1 | 브라우저와 폰에서 접속, 관리 도구 추가, 배포 블랙박스(에러와 렉을 배포 기록에 연결), 개발자 모드 확장(만듦, 아래), AI 연결(만듦, 아래), 이 PC(Windows)에 있는 서버 관리, 의존성 플러그인 설치, 마켓 업데이트 확인 |
-| 1.2 | 마켓 출시(Modrinth, Hangar부터 검토), 여러 서버 동시 배포, Velocity 플러그인의 리허설과 배포 |
-| 2.0 | 호환성 네트워크(동의한 사용자의 리허설 결과 공유), 팀 기능, 결제 |
+| 1.1 | Access from a browser and a phone, more admin tools, a black box for deploys (ties errors and lag to the deploy history), more developer mode (built, see below), the AI connection (built, see below), managing servers on this PC (Windows), installing plugins that others depend on, checking marketplaces for updates |
+| 1.2 | Publishing to marketplaces (looking at Modrinth and Hangar first), deploying to several servers at once, rehearsing and deploying Velocity plugins |
+| 2.0 | A compatibility network (sharing rehearsal results of users who agreed), team features, payment |
 
-### 1.1 개발자 모드 (1.0보다 먼저 만듦)
+### 1.1 Developer mode (built before 1.0)
 
-- **새 프로젝트:** 이름과 패키지를 받아 Gradle 설정, `plugin.yml`, 메인 클래스, 폴더를 만든다. 기본 Paper와 LRF(LazberryRegistryFramework) 중에서 고르고, 처음부터 넣을 코드와 라이브러리도 고른다.
-- **라이브러리:** 목록에서 고르거나 Maven 주소로 추가하고, 든 것을 뺀다. `build.gradle(.kts)`와 `plugin.yml`이 어떻게 바뀌는지 먼저 보여주고, 누르면 적용한다.
-- **코드 추가:** 명령어, 이벤트, 반복 작업, 설정 파일 클래스를 만들고 등록한다. LRF 프로젝트에는 LRF 방식으로 만든다.
-- **되돌리기:** 앱이 마지막으로 바꾼 것은 버튼 하나로 되돌린다.
-- **바로 리허설:** 플러그인이 하나인 프로젝트는 버튼 하나로 빌드와 리허설을 잇는다.
+- **New project:** takes a name and a package, and makes the Gradle setup, `plugin.yml`, main class and folders. Choose between plain Paper and LRF (LazberryRegistryFramework), and pick the code and libraries to start with.
+- **Libraries:** add them from a list or by Maven address, and remove them. First shows how `build.gradle(.kts)` and `plugin.yml` will change, and applies it when you press the button.
+- **Adding code:** makes and registers classes for commands, events, repeated work and config files. In an LRF project, it does so the LRF way.
+- **Undo:** one button takes back the last thing the app changed.
+- **Straight to a rehearsal:** for a project with one plugin, one button builds it and starts the rehearsal.
 
-LRF는 선택 사항이며 앱에 합치지 않는다. 지금은 이 PC에서 LRF 폴더를 찾았을 때만 고를 수 있다.
-틀은 LRF 2.2를 쓰고, 메인 클래스는 `LazberryRegistryFramework`를 상속한다. 다른 사람에게 내놓기 전에 LRF의 라이선스를 정하고 공개된 곳에 배포한다.
+LRF is optional and is not merged into the app. For now it can only be chosen when the app finds the LRF folder on this PC.
+The template uses LRF 2.2, and its main class extends `LazberryRegistryFramework`. Before others get it, LRF needs a license.
 
-### 1.1 AI 연결 (1.0보다 먼저 만듦)
+### 1.1 AI connection (built before 1.0)
 
-이 PC의 Claude Code 같은 AI가 SSH 대신 앱의 기능을 쓴다. 사이드바 아래의 플러그 버튼에서 켜고, 처음에는 꺼져 있다.
+An AI such as Claude Code on this PC uses the features of the app instead of SSH. It is turned on with the plug button at the bottom of the sidebar, and is off at first.
 
-- **하는 일:** 정리된 문제 목록과 로그 읽기, 성능, 파일, 설정, 새 프로젝트, 빌드, 리허설, 콘솔 명령. 묻지 않고 한다.
-- **시켜야 하는 일:** 켜기, 끄기, 재시작, 리로드, 배포, 되돌리기. 사용자가 시킨 말을 함께 적지 않으면 앱이 거절한다.
-- **주지 않는 것:** 플레이어의 접속, 채팅, 명령어와 IP, 서버의 `logs` 폴더. 기기 추가, 서버 만들기, 백업 지우기와 되돌리기.
-- AI가 지운 파일은 서버 폴더의 `.deleted`로 옮긴다. AI가 한 일은 앱에 목록으로 남는다.
-- 앱이 Claude Code용 플러그인을 `~/.rehearsal/claude`에 만든다. 연결 정보와 작업 순서, LRF 안내가 들어 있고, 토큰이 있으므로 저장소에 넣지 않는다.
+- **Does without asking:** reading the sorted list of problems and the logs, performance, files, settings, new projects, builds, rehearsals, console commands.
+- **Does only when told to:** start, stop, restart, reload, deploy, roll back. The app refuses unless the request includes the words the user said.
+- **Never gets:** players joining, their chat, commands and IPs, the `logs` folder of a server. Adding computers, making servers, deleting and restoring backups.
+- Files the AI deletes are moved to `.deleted` in the folder of the server. The app keeps a list of what the AI did.
+- The app makes a plugin for Claude Code in `~/.rehearsal/claude`. It holds the connection, the order of work and a guide to LRF. It contains a token, so it never goes into a repository.
 
-## 만들지 않는 것
+## What we do not build
 
-마인크래프트가 아닌 게임 서버, 서버 임대와 요금 관리, Docker 관리, 블루투스 전송, 주변 기기 탐색, Flutter, React Native, iOS, 빌드 크레딧
+Servers for games other than Minecraft, server rental and billing, Docker management, Bluetooth transfer, finding nearby devices, Flutter, React Native, iOS, build credits
 
-## 반드시 지킬 원칙
+## Principles that always hold
 
-1. **가짜로 보여주지 않는다.** 시뮬레이션한 성공, 지어낸 수치, 고정 문구를 실제 결과처럼 표시하지 않는다. 모르면 "확인 못 함"이라고 표시한다.
-2. **복제본은 격리한다.** 실제 Redis, DB, 디스코드, 결제 시스템에 연결될 수 있으면 리허설을 시작하지 않는다.
-3. **백업 없이 배포하지 않는다.** 백업이 실패하면 배포를 멈춘다.
-4. **복구의 한계를 알린다.** 배포의 자동 복구는 DB와 월드 데이터를 되돌리지 못한다. 배포 전에 경고한다.
-5. **몰래 바꾸지 않는다.** 의존성 추가나 Gradle 수정은 사용자에게 보여주고 승인받는다. 파일은 공식 출처와 해시를 확인한다.
-6. **비밀을 지킨다.** 비밀번호와 토큰을 코드, 저장소, 로그에 남기지 않는다. 로그를 외부로 보낼 때는 IP와 채팅을 가린다.
-7. **관리 도구는 골라 쓴다.** 끈 도구는 서버에서 아무 일도 하지 않는다. 완성되지 않은 도구는 화면에 넣지 않는다.
-8. **앱은 서버를, 게임은 플레이어를 다룬다.** 인벤토리나 추방처럼 플레이어를 다루는 일은 게임 안의 명령어와 창으로 한다. 앱에는 켜고 끄는 토글만 둔다.
-9. **입력을 명령어에 그대로 넣지 않는다.** 브랜치 이름, 경로 등은 검증하고 셸 문자열로 조립하지 않는다.
+1. **Never show anything fake.** Simulated success, made-up numbers and fixed texts are never shown as real results. What we do not know is shown as "could not check".
+2. **Clones are isolated.** A rehearsal does not start when it could reach the real Redis, database, Discord or payment system.
+3. **No deploy without a backup.** When the backup fails, the deploy stops.
+4. **Say what a rollback cannot do.** The automatic rollback of a deploy does not bring back the database or the worlds. The app warns about this before the deploy.
+5. **No changes behind your back.** Adding a dependency or changing Gradle is shown to the user and approved first. Files are checked for an official source and their hash.
+6. **Keep secrets.** Passwords and tokens never end up in code, repositories or logs. When logs are sent outside, IPs and chat are hidden.
+7. **Admin tools are a choice.** A tool that is off does nothing on the server. Unfinished tools do not appear on the screen.
+8. **The app handles servers, the game handles players.** Anything about players, such as inventories or kicks, happens through commands and windows in the game. The app only has the switches.
+9. **Input never goes into a command as it is.** Branch names, paths and the like are validated, and never put together into a shell string.
 
-## 화면 방향
+## Direction of the screen
 
-- 맨 위는 **서버**와 **개발자** 두 탭이다.
-  - **서버:** 코딩을 몰라도 쓰는 기능. 앱은 기기 대시보드로 시작하고, 사이드바는 기기와 그 아래에 달린 서버를 고르는 데만 쓴다. 고른 서버의 기능(콘솔, 리허설, 설정 등)은 그 안의 탭으로 더한다.
-  - **개발자:** 플러그인을 직접 만드는 사람의 기능. 사이드바는 프로젝트 목록이고, 고른 프로젝트 안에서 빌드, 라이브러리, 코드 추가를 탭으로 고른다. 파일을 바꾸는 화면은 왼쪽에서 고르면 오른쪽에 바뀔 코드가 바로 보인다. 빌드한 JAR은 서버 탭의 리허설로 넘긴다.
-- **테마는 관제탑**이다. 바탕은 붉은 기가 아주 조금 도는 검정이고 선은 1px로 얇게 쓴다. 푸른색은 쓰지 않는다. 레드스톤 빨강은 전원, 켜진 서버로 가는 선, 고른 탭, 지금 단계, 켜진 토글에만 쓴다. 폴더, 그래프, 링크는 구리색이고, 상태는 초록·노랑·빨강에 아이콘이나 글자를 함께 쓴다. 그라데이션과 번지는 빛으로 꾸미지 않는다.
-- **선택과 호버 표시는 순간이동하지 않는다.** 이전 자리에서 새 자리로 미끄러지고, 빠를수록 움직이는 방향으로 번진다. 버튼과 전원의 로딩은 얇은 단색 호 하나고, 화면의 로딩은 곧 나올 내용과 같은 모양의 뼈대다. 금방 끝나면 뼈대는 보이지 않는다.
-- **브라우저 기본 창을 쓰지 않는다.** 되돌리기 어려운 일은 앱의 창으로 묻고 취소를 먼저 고른 상태로 둔다. 결과와 실패는 오른쪽 아래 알림으로 알린다.
-- 애니메이션은 앱에서 끄고 켠다. 고르기 전에는 시스템 설정을 따른다.
-- **보면 아는 것은 아이콘만** 둔다(전원, 재시작, 정지, 서버·개발자 전환). 이름은 마우스를 올리면 나온다. 지금 못 쓰는 전원 버튼은 흐리게 두지 않고 숨긴다. 강제 종료는 방금 누른 정지 자리가 아니라 그 왼쪽에 나온다.
-- **기본 언어는 영어**이고 한국어를 고를 수 있다. 화면 글은 코드에 영어로 쓰고 `ko.tsv`에 번역을 더한다. 게임 안의 글은 플레이어마다 게임 언어를 따른다. 서버 로그와 콘솔은 번역하지 않는다.
-- **콘솔**은 왼쪽에 문제 목록(경고와 에러를 종류별로 묶은 것), 오른쪽에 로그를 둔다. 문제를 누르면 그 로그로 간다. 목록은 버튼으로 끄고 켤 수 있고, 앱이 그 상태를 기억한다. "다시 경고하지 않기"를 누르면 경고는 숨기고, 에러는 스택 트레이스를 접어 한 줄로 보여준다.
-- 내용 위의 머리줄은 두 줄까지다. 서버 이름과 켜기, 끄기가 한 줄, 탭과 상태가 한 줄이다.
-- 다음에 누를 버튼은 그것을 설명하는 글 옆에 둔다. JAR은 어느 탭에서든 끌어다 놓으면 리허설로 이어진다.
-- 필요한 사람만 쓰는 기능은 모두 토글이다. 서버를 만들 때와 서버의 설정 탭에 같은 목록을 보여준다. 아직 없는 기능의 토글은 잠그고 "준비 중"이라고 적는다.
-- 단계별 노드로 진행 상황을 보여준다. 잘 끝난 뒤에는 접고 기록과 결과에 자리를 준다.
-- 에러가 나면 코드가 왼쪽으로 밀리며 해당 줄을 강조하고, 오른쪽에 로그를 보여준다.
-- 서버 맵에는 실제 서버와 배포된 버전만 표시한다.
+- At the very top are two tabs, **Servers** and **Developer**.
+  - **Servers:** what anyone can use without coding. The app opens with a dashboard of computers, and the sidebar is only for picking a computer and a server below it. What a server can do (console, rehearsal, settings and so on) is added as tabs inside it.
+  - **Developer:** for those who write plugins. The sidebar lists projects, and inside a project, build, libraries and adding code are tabs. On screens that change files, what you pick on the left shows the changed code on the right at once. The built JAR goes to the rehearsal in the Servers tab.
+- **The theme is a control tower.** The background is black with a very slight touch of red, and lines are 1px thin. No blue. Redstone red is only for power, the line to a running server, the chosen tab, the current step and switches that are on. Folders, charts and links are copper, and states use green, yellow and red together with an icon or a word. No decoration with gradients and glow.
+- **Marks for selection and hover never jump.** They slide from the old place to the new one, and blur in the direction of movement the faster they go. Loading on buttons and the power switch is a single thin arc in one colour; loading on a screen is a skeleton shaped like what is about to appear. When it is done quickly, no skeleton is shown.
+- **No default browser dialogs.** What is hard to undo is asked in a window of the app, with cancel selected first. Results and failures appear as notices at the bottom right.
+- Animations can be turned on and off in the app. Until you choose, the setting of the system counts.
+- **What explains itself is only an icon** (power, restart, stop, the switch between Servers and Developer). The name appears on hover. A power button you cannot use now is hidden, not greyed out. Force stop appears to the left of the stop button you just pressed, not in its place.
+- **The default language is English,** and Korean can be chosen. Texts on the screen are written in English in the code, with translations added to `ko.tsv`. Texts in the game follow the game language of each player. Server logs and the console are not translated.
+- **The console** has the list of problems (warnings and errors grouped by kind) on the left and the log on the right. Clicking a problem goes to its place in the log. A button shows and hides the list, and the app remembers it. "Don't warn again" hides a warning, and folds the stack trace of an error into one line.
+- The header above the content has two rows at most: the name of the server with start and stop in one, tabs and status in the other.
+- The button to press next sits beside the text that explains it. A JAR dropped on any tab leads to a rehearsal.
+- Whatever only some people need is a switch. The same list appears when making a server and in the settings tab of a server. The switch of a feature that does not exist yet is locked and says "coming soon".
+- Progress is shown as nodes, step by step. After a good end they fold up and leave the space to the log and the result.
+- On an error, the code slides to the left with the line highlighted, and the log is shown on the right.
+- The server map shows only real servers and deployed versions.
 
-## 아직 정하지 않은 것
+## Not decided yet
 
-- 서버마다 리허설에 쓸 DB를 앱에서 적는 화면 (지금은 파일로 설정하고, 없으면 DB 연결을 막은 채 리허설한다)
-- 가격 (고객이 돈을 낼지는 아직 검증되지 않음)
+- A screen in the app for the database each server uses in a rehearsal (for now it is set in a file, and without it the rehearsal runs with database connections blocked)
+- The price (whether customers would pay has not been tested yet)
 
-## 앱 실행
+## Running the app
 
-`PipelineBuilder/`에서 `./gradlew :app:exe`를 실행하면 `app/build/exe/PipelineBuilder/PipelineBuilder.exe`가 만들어진다. Windows의 Edge와 ssh를 쓴다.
+`./gradlew :app:exe` in `PipelineBuilder/` makes `app/build/exe/PipelineBuilder/PipelineBuilder.exe`. It uses Edge and ssh of Windows. Close the app before building: building over the open app damages it.
 
-- **앱 본체:** Java. 화면은 웹 기술이고 이 PC에서만 열린다.
-- **서버컴 연결:** 대시보드의 "기기 연결하기" 팝업에 주소, 사용자 이름, 비밀번호나 키 파일, 표시 이름(선택)을 적어 더한다. 비밀번호를 적으면 이 PC의 공개 키를 서버컴에 등록하는 데 한 번만 쓰고 저장하지 않는다. 이 PC에 키가 없으면 그때 만든다. 다른 서버컴을 누르면 그쪽으로 연결하고, 앞의 서버컴에서 돌던 게임 서버는 그대로 돈다. 리허설 중에는 바꿀 수 없다. SSH 키를 쓰고, 처음 보는 컴퓨터면 지문을 확인받는다. 엔진과 새 JAR은 앱이 올린다. 서버컴에는 Java 21 이상이 있어야 한다.
-- **이 PC의 설정:** 앱이 `~/.rehearsal/server.json`에 언어, 지금 고른 서버컴, 그리고 서버컴마다 `name`(이름), `ssh`(사용자@주소), `folder`(서버컴에서 앱이 쓰는 폴더, 기본 `rehearsal`)를 적는다.
-- **서버컴의 설정:** 리허설 설정은 등록한 시작 명령에서 만든다. DB까지 복제하려면 그 폴더의 `config.json`에 서버와 DB를 적고, DB 비밀번호는 `env.sh`가 환경 변수로 넣는다. 비밀번호는 이 PC로 오지 않는다.
+- **The app:** Java. The screen is web technology, and opens on this PC only.
+- **Connecting a server computer:** in the "Connect a computer" window of the dashboard, enter the address, the user name, a password or a key file, and a display name (optional). A password is used once to register the public key of this PC on the server computer, and never stored. If this PC has no key, one is made then. Clicking another server computer connects to that one, and the game servers on the first keep running. You cannot switch during a rehearsal. It uses SSH keys, and asks you to confirm the fingerprint of a computer it has not seen before. The app uploads the engine and the new JAR. The server computer needs Java 21 or newer.
+- **Settings on this PC:** in `~/.rehearsal/server.json` the app keeps the language, the chosen server computer and, for each one, `name`, `ssh` (user@address) and `folder` (the folder the app uses there, `rehearsal` by default).
+- **Settings on the server computer:** the settings of a rehearsal are made from the registered start command. To clone the database as well, write the server and the database into `config.json` in that folder; `env.sh` passes the database password as an environment variable. Passwords never come to this PC.
 
-## 설계 문서
+## Design documents
 
-- [배포 리허설](docs/superpowers/specs/2026-12-31-rehearsal-design.md) (승인됨)
-- [배포와 자동 복구](docs/superpowers/specs/2026-12-31-deploy-design.md) (승인됨, 배포와 복구 완료)
-- [서버 관리와 관리 도구](docs/superpowers/specs/2026-12-31-server-tools-design.md) (승인됨, 1단계 완료)
-- [AI 연결](docs/superpowers/specs/2027-01-02-ai-connection-design.md) (승인됨, 완료)
+They are in Korean.
 
-## 폴더
+- [Deploy rehearsal](docs/superpowers/specs/2026-12-31-rehearsal-design.md) (approved)
+- [Deploy and automatic rollback](docs/superpowers/specs/2026-12-31-deploy-design.md) (approved, deploy and rollback done)
+- [Server management and admin tools](docs/superpowers/specs/2026-12-31-server-tools-design.md) (approved, step 1 done)
+- [AI connection](docs/superpowers/specs/2027-01-02-ai-connection-design.md) (approved, done)
 
-| 경로 | 내용 |
+## Folders
+
+| Path | Contents |
 |---|---|
-| `PipelineBuilder/` | 리허설 엔진 (Java 21). `guard`는 연결 차단, `probe`는 측정, `engine`은 복제·실행·판정, `helper`는 서버컴에서 서버를 켜고 끄는 도우미, `tools`는 서버에 들어가는 관리 도구 플러그인, `app`은 창과 SSH 연결. `./gradlew test`로 확인 |
-| `design/` | 화면 시안 |
-| `pipeline idea/` | 처음 아이디어와 스케치 |
-| `BuildDiary/` | 예전 버전 화면 |
-| `PipelineBuildTest/` | 테스트용 JAR |
-| `PipelineBuilder/` | 예전 버전 코드. 참고용이며 이어서 개발하지 않는다 |
+| `PipelineBuilder/` | The code (Java 21). `guard` blocks connections, `probe` measures, `engine` clones, runs and judges, `helper` starts and stops servers on the server computer, `tools` is the plugin with the admin tools, and `app` is the window and the SSH connection. Check with `./gradlew test` |
+| `design/` | Drafts of the screen |
+| `docs/` | The plan and the design documents |
