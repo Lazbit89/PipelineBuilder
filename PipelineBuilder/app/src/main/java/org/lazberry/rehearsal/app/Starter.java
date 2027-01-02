@@ -31,13 +31,14 @@ final class Starter {
 
 		String main = order.name.endsWith("Plugin") ? order.name : order.name + "Plugin", sources = "src/main/java/" + order.packageName.replace('.', '/'), resources = "src/main/resources";
 		var sheet = new Sheet(null);
-		sheet.write("settings.gradle.kts", framed ? "// LRF is built along from its own folder.\nincludeBuild(\"" + lrf.toString().replace('\\', '/') + "\")\n\nrootProject.name = \"" + order.name + "\"\n" : "rootProject.name = \"" + order.name + "\"\n");
-		sheet.write("build.gradle.kts", BUILD.replace("GROUP", order.packageName.substring(0, order.packageName.lastIndexOf('.'))).replace("API", minecraft.api()).replace("JAVA", String.valueOf(minecraft.java())));
+		sheet.write("settings.gradle.kts", (framed ? ALONG.replace("FOLDER", lrf.toString().replace('\\', '/')) : "") + "rootProject.name = \"" + order.name + "\"\n");
+		sheet.write("build.gradle.kts", BUILD.replace("GROUP", order.packageName.substring(0, order.packageName.lastIndexOf('.'))).replace("API", minecraft.api()).replace("JAVA", String.valueOf(minecraft.java()))
+				.replace("maven-public/\")\n", framed ? "maven-public/\")\n    maven(\"https://jitpack.io\")\n" : "maven-public/\")\n"));
 		sheet.write(resources + "/plugin.yml", "name: " + order.name + "\nversion: '${version}'\nmain: " + order.packageName + "." + main + "\napi-version: '" + minecraft.version() + "'\n");
 		String file = sources + "/" + main + ".java";
 		sheet.write(file, "package " + order.packageName + ";\n\n" + (framed ? LRF_MAIN : MAIN).replace("NAME", main));
 		var module = new Workshop.Module("", "build.gradle.kts", resources, "plugin.yml", file, minecraft.java());
-		if (framed) Workshop.bundle(sheet, module, "com.github.lazberry89:LRF:v2.0.0", "org.lazberry.lrf", true, order.packageName, libraries);
+		if (framed) Workshop.bundle(sheet, module, "com.github.lazberry89:LazberryRegistryFramework:v2.0.0", "org.lazberry.lrf", true, order.packageName, libraries);
 		for (String id : order.libraries == null ? List.<String>of() : order.libraries) Workshop.add(sheet, module, Libraries.get(id), false, order.packageName, libraries);
 		var spot = new Code.Spot(sources, resources, "plugin.yml", order.packageName, file, framed ? LRF : null, PLUGIN);
 		for (var piece : order.pieces == null ? List.<Code.Piece>of() : order.pieces) Code.add(sheet, spot, piece);
@@ -77,6 +78,16 @@ final class Starter {
 			return inside.findAny().isEmpty();
 		}
 	}
+
+	private static final String ALONG = """
+			// LRF is built along from its own folder. On a computer without that folder it comes from JitPack.
+			file("FOLDER").takeIf { it.isDirectory }?.let { folder ->
+			    includeBuild(folder) {
+			        dependencySubstitution { substitute(module("com.github.lazberry89:LazberryRegistryFramework")).using(project(":")) }
+			    }
+			}
+
+			""";
 
 	private static final String BUILD = """
 			plugins {
